@@ -779,3 +779,7 @@ body.has-overlay { overflow: hidden; }
 @media (max-width: 480px) {
   .kiosk-sheet .kiosk-tiles.grid-cols-3[aria-label="Time window"] { grid-template-columns: 1fr; }
 }
+
+/* Grid children may shrink below their content's width, so wide content (the permissions
+   table, long inputs) scrolls inside its own wrapper instead of widening the page. */
+.grid > * { min-width: 0; }

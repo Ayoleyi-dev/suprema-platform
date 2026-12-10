@@ -120,9 +120,10 @@ def seed(rebuild: bool = False) -> dict:
             ts = at(w["offset_minutes"])
             conn.execute(
                 """INSERT INTO wholesale_inquiries (ref, business_name, contact_name, phone, email, delivery_zone, frequency,
-                       lines, est_monthly_ngn, notes, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                       lines, items_total_ngn, delivery_fee_ngn, est_monthly_ngn, notes, status, created_at, updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 [w["ref"], w["business_name"], w["contact_name"], w["phone"], w["email"], w["delivery_zone"], w["frequency"],
-                 db.dumps(w["lines"]), w["est_monthly_ngn"], w["notes"], w["status"], ts, ts])
+                 db.dumps(w["lines"]), w["items_total_ngn"], w["delivery_fee_ngn"], w["est_monthly_ngn"], w["notes"], w["status"], ts, ts])
 
         # Replay movements oldest-first so each stock_after is the true running balance
         # that ends at the product's seeded stock level.

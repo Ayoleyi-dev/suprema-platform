@@ -323,10 +323,12 @@
       });
       const ts = isoNow();
       const id = ++d.seq.wholesale;
+      const items = lines.reduce((s, l) => s + l.line_total_ngn, 0);
       const inquiry = {
         id, ref: `WHL-${3106 + id}`, business_name: p.business_name.trim(), contact_name: p.contact_name.trim(), phone: p.phone.trim(),
         email: (p.email || '').trim(), delivery_zone: zone.id, frequency: p.frequency || 'Monthly', lines,
-        est_monthly_ngn: lines.reduce((s, l) => s + l.line_total_ngn, 0), notes: (p.notes || '').trim(), status: 'Pending', created_at: ts, updated_at: ts,
+        items_total_ngn: items, delivery_fee_ngn: zone.fee_ngn, est_monthly_ngn: items + zone.fee_ngn,
+        notes: (p.notes || '').trim(), status: 'Pending', created_at: ts, updated_at: ts,
       };
       d.wholesale.push(inquiry);
       return this.commit({ inquiry });
@@ -668,11 +670,13 @@
   }
 
   function openDrawer(html) {
+    if ($('#drawer').hidden) state.drawerFocus = document.activeElement;
     $('#drawer-body').innerHTML = html;
     $('#drawer').hidden = false;
     $('#drawer-panel').scrollTop = 0;
     document.body.classList.add('has-overlay');
     icons($('#drawer'));
+    $('#drawer .modal-close')?.focus({ preventScroll: true });
   }
 
   function closeDrawer() {
@@ -680,6 +684,8 @@
     $('#drawer').hidden = true;
     if (state.charts.passport) { state.charts.passport.destroy(); state.charts.passport = null; }
     if ($('#modal').hidden) document.body.classList.remove('has-overlay');
+    if (state.drawerFocus && document.contains(state.drawerFocus)) state.drawerFocus.focus({ preventScroll: true });
+    state.drawerFocus = null;
   }
 
   async function withBusy(btn, fn) {
@@ -777,6 +783,37 @@
     else applyRoute();
   }
 
+  /* Jump to the top on every mode/tab switch. A plain scrollTo loses to scroll momentum that
+     is still running (touchpad flick, smooth wheel), so the top is held for ~0.6s unless the
+     user deliberately touches, clicks or presses a key. */
+  function scrollTopHard() {
+    const html = document.documentElement;
+    const prevBehavior = '';
+    html.style.scrollBehavior = 'auto';
+    window.scrollTo(0, 0);
+    const until = performance.now() + 600;
+    let released = false;
+    const release = () => { released = true; };
+    const events = ['pointerdown', 'touchstart', 'keydown'];
+    events.forEach((ev) => window.addEventListener(ev, release, { passive: true, capture: true }));
+    const pin = () => {
+      if (!released && window.scrollY !== 0) window.scrollTo(0, 0);
+      if (!released && performance.now() < until) { requestAnimationFrame(pin); return; }
+      events.forEach((ev) => window.removeEventListener(ev, release, { capture: true }));
+      html.style.scrollBehavior = prevBehavior;
+    };
+    requestAnimationFrame(pin);
+  }
+
+  /* Keep the selected storefront tab visible in the swipeable tab strip on phones. */
+  function centreActiveTab() {
+    const strip = $('.tab-strip');
+    const act = $('[data-tab-btn][aria-selected="true"]');
+    if (!strip || !act || strip.scrollWidth <= strip.clientWidth) return;
+    const delta = act.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - act.offsetWidth) / 2;
+    strip.scrollBy({ left: delta, behavior: 'smooth' });
+  }
+
   function applyRoute() {
     const { mode, tab } = parseHash();
     const modeChanged = mode !== state.mode;
@@ -789,7 +826,7 @@
     $$('[data-mode-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.modeBtn === mode)));
     $$('[data-tab-panel]').forEach((el) => { el.hidden = el.dataset.tabPanel !== tab; });
     $$('[data-tab-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tabBtn === tab)));
-    if (modeChanged || tabChanged) window.scrollTo({ top: 0, behavior: 'instant' });
+    if (modeChanged || tabChanged) { scrollTopHard(); centreActiveTab(); }
     if (mode === 'storefront' && tab === 'cam') { initCamCharts(); tickCam(); }
     if (mode === 'command') { renderCommand(); if (state.live) Data.sync().then(() => maybeRerender()); }
     if (mode === 'kiosk') { renderKiosk(); tickClocks(); }
@@ -973,9 +1010,9 @@
             <label class="field"><span class="label">Notes for the dispatch team <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="Gate code, preferred cuts, landmark…"></label>
             <div class="summary-box" id="checkout-summary"></div>
             <div class="form-error" hidden></div>
-            <div class="flex flex-col sm:flex-row gap-3">
+            <div class="sheet-cta flex gap-3">
               <button type="submit" class="btn btn-gold btn-lg flex-1"><i data-lucide="lock"></i>Confirm Order</button>
-              <button type="button" class="btn btn-outline btn-lg" data-action="split-animal" data-id="${a.id}"><i data-lucide="users"></i>Split with Friends (Group-Buy)</button>
+              <button type="button" class="btn btn-outline btn-lg" data-action="split-animal" data-id="${a.id}"><i data-lucide="users"></i><span class="sm:hidden">Split</span><span class="hidden sm:inline">Split with Friends (Group-Buy)</span></button>
             </div>
             <p class="text-center"><button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-action="demo-fill">Demo autofill customer details</button></p>
           </form>`}
@@ -1095,7 +1132,7 @@
     $('#gb-animals').innerHTML = list.length ? list.map((a) => `
       <button type="button" class="gb-option" role="radio" data-gb-animal="${a.id}" aria-checked="${a.id === state.groupBuy.animalId}">
         <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id)}</span>
-        <span class="min-w-0"><span class="block font-bold text-forest truncate">${esc(a.name)}</span><span class="block text-xs text-ink-500">${a.id} · ${a.weight_kg}kg · ${money(a.price_ngn)}</span></span>
+        <span class="min-w-0 flex-1"><span class="block font-bold text-forest text-sm leading-tight truncate">${esc(a.name)}</span><span class="block text-xs text-ink-500 mt-0.5">${a.weight_kg}kg · ${money(a.price_ngn, 'font-semibold text-forest')}</span></span>
         <span class="gb-radio"></span>
       </button>`).join('') : `<div class="p-5 rounded-2xl bg-ivory text-sm text-ink-500">Every showroom animal is currently reserved. Use <strong>Reset Demo Data</strong> in Suprema Command to restock the showroom.</div>`;
     $$('#gb-shares [data-shares]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.shares) === state.groupBuy.shares)));
@@ -1134,7 +1171,7 @@
     wrap.innerHTML = Array.from({ length: state.groupBuy.shares }, (_, i) => {
       const v = existing[i] || {};
       return `<div class="p-row" style="animation-delay:${i * 30}ms">
-        <div class="p-num">${i + 1}</div>
+        <div class="p-num"><span class="p-num-n">${i + 1}</span><span class="p-num-label">Person ${i + 1}${i === 0 ? ' (Organiser)' : ''}</span></div>
         <input class="input" name="name" required minlength="2" maxlength="80" placeholder="${i === 0 ? 'Your name (organiser)' : 'Participant name'}" aria-label="Participant ${i + 1} name" value="${esc(v.name)}">
         <input class="input" name="address" required minlength="3" maxlength="200" placeholder="Lagos delivery address" aria-label="Participant ${i + 1} Lagos address" value="${esc(v.address)}">
         <input class="input" name="gift_note" maxlength="120" placeholder="Compliments from… (optional)" aria-label="Participant ${i + 1} gift note" value="${esc(v.gift_note)}">
@@ -1310,7 +1347,7 @@
           <label class="field" data-address-field hidden><span class="label">Delivery address</span><input class="input" name="customer_address" required minlength="5" maxlength="200" aria-label="Delivery address"></label>
           <div class="summary-box" id="agro-summary"></div>
           <div class="form-error" hidden></div>
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="sheet-cta flex flex-wrap items-center gap-3">
             <button type="submit" class="btn btn-gold btn-lg flex-1"><i data-lucide="shopping-bag"></i>Place order</button>
             <button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-action="demo-fill">Demo autofill</button>
           </div>
@@ -1389,9 +1426,9 @@
           </div>
         </div>
         <label class="field mt-4"><span class="label">Notes <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="Herd size, delivery days, invoicing details…"></label>
-        <div class="summary-box mt-6 flex items-center justify-between gap-4"><span class="font-bold text-forest">Estimated per delivery</span><span class="font-display text-3xl font-semibold text-forest" id="wh-total"></span></div>
+        <div class="summary-box mt-6" id="wh-total" aria-live="polite"></div>
         <div class="form-error" hidden></div>
-        <div class="mt-6 flex flex-wrap items-center gap-3">
+        <div class="sheet-cta mt-6 flex flex-wrap items-center gap-3">
           <button type="submit" class="btn btn-gold btn-lg"><i data-lucide="repeat"></i>Request Auto-Restock</button>
           <button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-action="demo-fill">Demo autofill</button>
         </div>
@@ -1410,7 +1447,12 @@
         $('[data-line-total]', row).innerHTML = on ? `${money(unit * units)}<span class="block text-[11px] text-ink-500 font-semibold">${money(unit)} / unit</span>` : '<span class="text-ink-400">Not included</span>';
         if (on) total += unit * units;
       });
-      $('#wh-total', form).innerHTML = money(total);
+      const zone = meta().delivery_zones.find((z) => z.id === form.delivery_zone.value) || { name: '', fee_ngn: 0 };
+      $('#wh-total', form).innerHTML = `
+        <div class="summary-line"><span>Items subtotal</span><strong>${money(total)}</strong></div>
+        <div class="summary-line"><span>Delivery · ${esc(zone.name)}</span><strong>${zone.fee_ngn ? money(zone.fee_ngn) : 'Free'}</strong></div>
+        <div class="summary-total"><span class="font-bold text-forest">Estimated per delivery</span><span class="amount">${money(total + zone.fee_ngn)}</span></div>
+        <p class="text-xs text-ink-500 text-right mt-1">${money(total)} items + ${money(zone.fee_ngn)} delivery = <strong class="text-forest">${money(total + zone.fee_ngn)}</strong></p>`;
     };
     recalc();
     form.addEventListener('input', recalc);
@@ -1420,7 +1462,7 @@
       if (f) { st.frequency = f.dataset.frequency; $$('[data-frequency]', form).forEach((b) => b.setAttribute('aria-checked', String(b === f))); }
       if (e.target.closest('[data-action="demo-fill"]')) {
         form.business_name.value = 'Epe Green Pastures Farm'; form.contact_name.value = 'Mr. Wale Adebanjo'; form.phone.value = '0802 555 0165';
-        form.delivery_zone.value = 'epe'; clearFormError(form);
+        form.delivery_zone.value = 'epe'; clearFormError(form); recalc();
       }
     });
     form.addEventListener('submit', (e) => {
@@ -1444,6 +1486,7 @@
               <p class="text-ink-500 mt-3 max-w-md mx-auto">${esc(inq.business_name)}: ${esc(inq.frequency.toLowerCase())} delivery to ${esc(zoneName(inq.delivery_zone))}. Our wholesale desk will call ${esc(inq.phone)} to confirm the schedule.</p>
               <div class="summary-box text-left mt-6 max-w-md mx-auto">
                 ${inq.lines.map((l) => `<div class="summary-line"><span>${esc(l.name)} × ${l.units}</span><strong>${money(l.line_total_ngn)}</strong></div>`).join('')}
+                <div class="summary-line"><span>Delivery · ${esc(zoneName(inq.delivery_zone))}</span><strong>${inq.delivery_fee_ngn ? money(inq.delivery_fee_ngn) : 'Free'}</strong></div>
                 <div class="summary-total"><span class="font-bold text-forest">Per delivery</span><span class="amount">${money(inq.est_monthly_ngn)}</span></div>
               </div>
               <div class="mt-7 flex justify-center gap-3"><button type="button" class="btn btn-outline" data-action="goto-mode" data-mode="command"><i data-lucide="layout-dashboard"></i>View in Command</button><button type="button" class="btn btn-forest" data-action="close-modal">Done</button></div>
@@ -1524,7 +1567,7 @@
           <label class="field"><span class="label">Farm location <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="farm_location" maxlength="120" placeholder="e.g. Epe, Lagos"></label>
           <label class="field"><span class="label">Notes <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="Breed of your ${female}, previous lambing/kidding records…"></label>
           <div class="form-error" hidden></div>
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="sheet-cta flex flex-wrap items-center gap-3">
             <button type="submit" class="btn btn-gold btn-lg"><i data-lucide="${session ? 'syringe' : 'calendar-check'}"></i>${session ? 'Book AI Session' : 'Join Waitlist'}</button>
             <button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-action="demo-fill">Demo autofill</button>
           </div>
@@ -1759,33 +1802,37 @@
     if (!a || a.status !== 'Available') { toast(`${esc(id)} has just been reserved. Please choose another animal.`, 'error'); return; }
     const today = lagosToday();
     const days = [0, 1, 2].map((n) => ({ iso: addDays(today, n), label: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : fmtDate(addDays(today, n), { weekday: 'long' }) }));
-    const st = { fulfillment: 'live', handover: 'collect', date: days[0].iso, slot: meta().delivery_slots[1] };
+    const slots = meta().delivery_slots;
+    const openToday = slots.filter((s) => slotOpen(s, today));
+    const st = openToday.length
+      ? { fulfillment: 'live', handover: 'collect', date: today, slot: openToday.includes(slots[1]) ? slots[1] : openToday[0] }
+      : { fulfillment: 'live', handover: 'collect', date: days[1].iso, slot: slots[0] };
     const body = openModal(`
-      <div class="grid lg:grid-cols-[1fr_1.15fr] kiosk-sheet">
-        <div class="p-7 bg-ivory lg:rounded-l-[32px]">
+      <div class="grid md:grid-cols-[1fr_1.15fr] kiosk-sheet">
+        <div class="p-5 sm:p-7 bg-ivory lg:rounded-l-[32px]">
           <div class="gallery-main" id="kiosk-gallery">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}</div>
           <div class="seg seg-pill w-full grid grid-cols-2 mt-3" role="radiogroup" aria-label="View">
             <button type="button" role="radio" data-kview="photo" aria-checked="true" class="justify-center !h-12 !text-base"><i data-lucide="image"></i>Photo</button>
             <button type="button" role="radio" data-kview="spin" aria-checked="false" class="justify-center !h-12 !text-base"><i data-lucide="rotate-3d"></i>360° View</button>
           </div>
-          <p class="font-display text-4xl font-semibold text-forest mt-6">${esc(a.name)}</p>
+          <p class="font-display text-3xl sm:text-4xl font-semibold text-forest mt-5">${esc(a.name)}</p>
           <p class="text-lg text-ink-500 mt-1">${esc(a.id)} · ${esc(a.breed)}</p>
-          <div class="grid grid-cols-3 gap-3 mt-6">
+          <div class="grid grid-cols-3 gap-3 mt-4">
             <div class="fact !p-4"><dt>Weight</dt><dd class="!text-2xl font-display">${a.weight_kg}kg</dd></div>
             <div class="fact !p-4"><dt>Age</dt><dd class="!text-2xl font-display">${a.age_months}m</dd></div>
             <div class="fact !p-4"><dt>Health</dt><dd class="!text-lg flex items-center gap-1.5"><i data-lucide="shield-check" class="w-5 h-5 text-forest-500"></i>Cleared</dd></div>
           </div>
-          <div class="mt-6 p-5 rounded-2xl bg-forest text-ivory flex items-end justify-between"><span class="text-ivory/70 text-lg">Fixed price</span>${money(a.price_ngn, 'font-display text-4xl text-gold-300')}</div>
+          <div class="mt-4 p-4 rounded-2xl bg-forest text-ivory flex items-end justify-between"><span class="text-ivory/70 text-lg">Fixed price</span>${money(a.price_ngn, 'font-display text-3xl sm:text-4xl text-gold-300')}</div>
         </div>
-        <form id="kiosk-form" class="p-7 lg:p-9 space-y-6" novalidate>
-          <h3 id="modal-title" class="font-display text-4xl font-semibold text-forest">Reserve in 30 seconds</h3>
-          <div><p class="label mb-3">How would you like it?</p>
+        <form id="kiosk-form" class="p-5 sm:p-7 lg:p-8 space-y-4" novalidate>
+          <h3 id="modal-title" class="font-display text-3xl font-semibold text-forest pr-12">Reserve in 30 seconds</h3>
+          <div><p class="label mb-2">How would you like it?</p>
             <div class="kiosk-tiles grid-cols-2" role="radiogroup" aria-label="Fulfillment">
               <button type="button" class="kiosk-tile" role="radio" data-k="fulfillment" data-v="live" aria-checked="true"><i data-lucide="truck"></i><span>Live animal<small>As you see it</small></span></button>
               <button type="button" class="kiosk-tile" role="radio" data-k="fulfillment" data-v="processed" aria-checked="false"><i data-lucide="package"></i><span>Processed &amp; packed<small>+${money(meta().processing_fee_ngn)}</small></span></button>
             </div>
           </div>
-          <div><p class="label mb-3">Collection or delivery</p>
+          <div><p class="label mb-2">Collection or delivery</p>
             <div class="kiosk-tiles grid-cols-2" role="radiogroup" aria-label="Handover">
               <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="collect" aria-checked="true"><i data-lucide="store"></i><span>Collect here<small>Front desk · free</small></span></button>
               <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="deliver" aria-checked="false"><i data-lucide="map-pin"></i><span>Deliver in Lagos<small>Choose your zone</small></span></button>
@@ -1795,17 +1842,19 @@
               <input class="input" name="customer_address" required minlength="5" maxlength="200" placeholder="Delivery address" aria-label="Delivery address">
             </div>
           </div>
-          <div><p class="label mb-3">When?</p>
-            <div class="kiosk-tiles grid-cols-3" role="radiogroup" aria-label="Day">${days.map((d, i) => `<button type="button" class="kiosk-tile !justify-center !text-center" role="radio" data-k="date" data-v="${d.iso}" aria-checked="${i === 0}"><span>${d.label}<small>${fmtDate(d.iso, { day: 'numeric', month: 'short' })}</small></span></button>`).join('')}</div>
-            <div class="kiosk-tiles grid-cols-3 mt-3" role="radiogroup" aria-label="Time window">${meta().delivery_slots.map((s) => `<button type="button" class="kiosk-tile !justify-center !text-center !text-[15px]" role="radio" data-k="slot" data-v="${esc(s)}" aria-checked="${s === st.slot}"><span>${esc(s)}</span></button>`).join('')}</div>
+          <div><p class="label mb-2">When?</p>
+            <div class="kiosk-tiles grid-cols-3" role="radiogroup" aria-label="Day">${days.map((d) => `<button type="button" class="kiosk-tile !justify-center !text-center" role="radio" data-k="date" data-v="${d.iso}" aria-checked="${d.iso === st.date}"${d.iso === today && !openToday.length ? ' disabled' : ''}><span>${d.label}<small>${fmtDate(d.iso, { day: 'numeric', month: 'short' })}</small></span></button>`).join('')}</div>
+            <div class="kiosk-tiles grid-cols-3 mt-2" role="radiogroup" aria-label="Time window">${slots.map((s) => `<button type="button" class="kiosk-tile !justify-center !text-center !text-[15px]" role="radio" data-k="slot" data-v="${esc(s)}" aria-checked="${s === st.slot}"${slotOpen(s, st.date) ? '' : ' disabled'}><span>${esc(s)}</span></button>`).join('')}</div>
           </div>
           <div class="grid sm:grid-cols-2 gap-4">
             <label class="field"><span class="label">Your name</span><input class="input" name="customer_name" required minlength="2" maxlength="80" autocomplete="off" aria-label="Your name"></label>
             <label class="field"><span class="label">Phone number</span><input class="input" name="customer_phone" type="tel" inputmode="tel" required minlength="7" maxlength="24" autocomplete="off" aria-label="Phone number"></label>
           </div>
           <div class="form-error" hidden></div>
-          <button type="submit" class="btn btn-gold btn-xl btn-block"><i data-lucide="hand"></i>Reserve Now · <span data-kiosk-total></span></button>
-          <p class="text-center"><button type="button" class="text-sm text-ink-500 underline underline-offset-4" data-action="demo-fill">Demo autofill</button></p>
+          <div class="sheet-cta is-always">
+            <button type="submit" class="btn btn-gold btn-xl btn-block"><i data-lucide="hand"></i>Reserve Now · <span data-kiosk-total></span></button>
+            <p class="text-center mt-2"><button type="button" class="text-sm text-ink-500 underline underline-offset-4" data-action="demo-fill">Demo autofill</button></p>
+          </div>
         </form>
       </div>`, { size: 'kiosk' });
     const form = $('#kiosk-form', body);
@@ -1829,6 +1878,14 @@
       if (tile) {
         st[tile.dataset.k] = tile.dataset.v;
         $$(`[data-k="${tile.dataset.k}"]`, form).forEach((b) => b.setAttribute('aria-checked', String(b === tile)));
+        if (tile.dataset.k === 'date') {
+          // Re-evaluate which windows are still bookable for the chosen day.
+          $$('[data-k="slot"]', form).forEach((b) => { b.disabled = !slotOpen(b.dataset.v, st.date); });
+          if (!slotOpen(st.slot, st.date)) {
+            st.slot = slots.find((s) => slotOpen(s, st.date)) || slots[0];
+            $$('[data-k="slot"]', form).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === st.slot)));
+          }
+        }
         $('[data-delivery-fields]', form).hidden = st.handover !== 'deliver';
         total();
       }
@@ -1857,6 +1914,17 @@
     });
   }
 
+  /* A delivery window is bookable today until one hour before it ends (Lagos time). */
+  function slotOpen(slot, dateIso) {
+    if (dateIso !== lagosToday()) return true;
+    const m = /–\s*(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(slot);
+    if (!m) return true;
+    const end = ((Number(m[1]) % 12) + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2]);
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: LAGOS_TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+    const now = Number(parts.find((x) => x.type === 'hour').value) * 60 + Number(parts.find((x) => x.type === 'minute').value);
+    return now < end - 60;
+  }
+
   function kioskSuccess(order, a) {
     let remaining = 25;
     openModal(`
@@ -1872,7 +1940,7 @@
           <button type="button" class="btn btn-forest btn-xl" data-action="close-modal"><i data-lucide="rotate-ccw"></i>Start over</button>
         </div>
         <p class="text-sm text-ink-500 mt-4">Returning to the catalogue in <span id="kiosk-countdown">${remaining}</span>s</p>
-      </div>`, { size: 'md', onClose: () => clearInterval(state.kioskCountdown) });
+      </div>`, { size: 'md', onClose: () => { clearInterval(state.kioskCountdown); state.kioskFilter = 'All'; renderKiosk(); } });
     clearInterval(state.kioskCountdown);
     state.kioskCountdown = setInterval(() => {
       remaining -= 1;
@@ -2008,7 +2076,7 @@
           <p class="feed-meta" title="${esc(i.meta)}">${esc(i.meta)} · ${ago(i.created_at)}</p>
         </div>
         <div class="feed-right">
-          ${i.amount !== null ? `<span class="feed-amount">${money(i.amount)}${i.per ? `<span class="text-xs text-ink-500 font-semibold">${i.per}</span>` : ''}</span>` : '<span class="text-xs text-ink-500 font-semibold">No charge until AI</span>'}
+          ${i.amount !== null ? `<span class="feed-amount">${money(i.amount)}${i.per ? `<span class="text-xs text-ink-500 font-semibold">${i.per}</span>` : ''}</span>` : '<span class="feed-amount is-muted">No charge until AI</span>'}
           <div class="status-seg" role="group" aria-label="Status for ${esc(i.ref)}">${flow.map((s, idx) => `<button type="button" data-status-type="${i.type}" data-status-id="${i.id}" data-status="${s}" data-tone="${TONES[idx]}" aria-pressed="${s === i.status}">${s}</button>`).join('')}</div>
         </div>
       </div>`;
@@ -2144,7 +2212,7 @@
     openDrawer(`
       <div class="passport-head">
         <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Suprema Digital Animal Passport</p>
-        <div class="mt-5 flex items-start gap-5">
+        <div class="passport-top mt-5 flex items-start gap-5">
           <div class="flex-1 min-w-0">
             <p class="font-display text-5xl font-semibold tracking-wide">${esc(p.id)}</p>
             <p class="text-ivory/80 text-lg mt-1">${esc(p.title)}</p>
@@ -2158,7 +2226,7 @@
         <div class="passport-section">
           <div class="flex gap-4 items-stretch">
             <div class="w-32 h-32 rounded-2xl overflow-hidden shrink-0 bg-forest">${img(p.image, p.title, p.kind, p.id, 'w-full h-full object-cover')}</div>
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm flex-1">${p.facts.map(([k, v]) => `<div><dt class="text-[10.5px] uppercase tracking-[0.14em] text-ink-500 font-bold">${esc(k)}</dt><dd class="font-semibold text-forest">${esc(v)}</dd></div>`).join('')}</dl>
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-sm flex-1 min-w-0">${p.facts.map(([k, v]) => `<div><dt class="text-[10.5px] uppercase tracking-[0.14em] text-ink-500 font-bold">${esc(k)}</dt><dd class="font-semibold text-forest">${esc(v)}</dd></div>`).join('')}</dl>
           </div>
         </div>
         <div class="passport-section">
@@ -2277,7 +2345,7 @@
         <span class="spin-deg"><svg viewBox="0 0 24 24" class="spin-compass" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><path class="spin-needle" d="M12 3 L14.2 12 L12 10.6 L9.8 12 Z" fill="currentColor"/></svg><b>0°</b><small>Front</small></span>
       </div>
       <div class="spin-hint"><i data-lucide="move-3d"></i>Drag to spin · scroll or pinch to zoom</div>
-      <p class="spin-note">${mode === 'footage' ? 'Actual footage of this animal, filmed at Suprema.' : 'Illustrative twin from verified weight &amp; breed standards · photo tabs show the actual animal'}</p>
+      <p class="spin-note">${mode === 'footage' ? 'Actual footage of this animal, filmed at Suprema.' : 'Biometric 3D proportion preview · Auto-upgrades to real 360° video with Suprema&#39;s 20-sec walk-around scanner'}</p>
       <div class="spin-bar">
         ${SPIN_STOPS.map(([label, deg]) => `<button type="button" class="spin-chip" data-spin-goto="${deg}">${label}</button>`).join('')}
         <span class="flex-1"></span>
@@ -2578,22 +2646,22 @@
       const g = cv.getContext('2d');
       g.fillStyle = '#808080';
       g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < (goat ? 900 : 3800); i++) {
-        const x = Math.random() * 256, y = Math.random() * 256, r = goat ? 0.6 + Math.random() * 1.2 : 1 + Math.random() * 2.2;
-        const v = 90 + Math.random() * 120 | 0;
+      for (let i = 0; i < (goat ? 1400 : 7000); i++) {
+        const x = Math.random() * 256, y = Math.random() * 256, r = goat ? 0.5 + Math.random() * 0.9 : 0.6 + Math.random() * 1.3;
+        const v = 110 + Math.random() * 70 | 0;
         g.fillStyle = `rgb(${v},${v},${v})`;
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
       }
       const t = new THREE.CanvasTexture(cv);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(goat ? 6 : 12, goat ? 4 : 7);
+      t.repeat.set(goat ? 8 : 16, goat ? 5 : 10);
       return t;
     })();
 
     const mats = {
-      coat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, bumpMap: tex, bumpScale: goat ? 0.08 : 0.16 }),
-      skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 }),
-      horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.02 }),
+      coat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, bumpMap: tex, bumpScale: goat ? 0.035 : 0.055 }),
+      skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }),
+      horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
       eye: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1 }),
     };
 
@@ -2640,21 +2708,35 @@
     add(ellipsoid(V(0, cy, 0), rx, ry, rz, 0, 0, 56), 'body', mats.coat);
     add(ellipsoid(V(rx * 0.55, cy - ry * 0.04, 0), rx * 0.44, ry * 0.94, rz * 0.94), 'body', mats.coat);
     add(ellipsoid(V(-rx * 0.56, cy + ry * 0.03, 0), rx * 0.46, ry * 0.97, rz * 0.98), 'body', mats.coat);
-    add(spindle(neckBase, neckTop, ry * (goat ? 0.4 : 0.5)), 'neck', goat ? mats.skin : mats.coat);
+    add(spindle(neckBase, neckTop, ry * (goat ? 0.44 : 0.56)), 'neck', goat ? mats.skin : mats.coat);
+    // Brisket and withers fill the junctions so neck, chest and back read as one form.
+    add(ellipsoid(V(rx * 0.72, cy - ry * 0.18, 0), rx * 0.3, ry * 0.62, rz * 0.7), 'body', mats.coat);
+    add(ellipsoid(V(rx * 0.5, cy + ry * 0.62, 0), rx * 0.34, ry * 0.36, rz * 0.62), 'body', mats.coat);
 
-    // Legs + hooves.
-    const legSpots = [[rx * 0.55, rz * 0.48, 0.036], [rx * 0.55, -rz * 0.48, 0.036], [-rx * 0.58, rz * 0.5, 0.044], [-rx * 0.58, -rz * 0.5, 0.044]];
-    legSpots.forEach(([x, z, r]) => {
-      add(limb(V(x, cy - ry * 0.25, z), V(x * 1.02, 0.045 * H, z), r * H * (goat ? 1.2 : 1), 0.019 * H), 'leg', mats.skin);
-      add(limb(V(x * 1.02, 0.045 * H, z), V(x * 1.02, 0, z), 0.022 * H, 0.026 * H, 16), 'hoof', mats.skin);
+    // Legs: muscled forearm / gaskin tapering through knee and cannon to the hoof.
+    const legSpots = [[rx * 0.55, rz * 0.48, 0.036, 1], [rx * 0.55, -rz * 0.48, 0.036, 1], [-rx * 0.58, rz * 0.5, 0.044, 0], [-rx * 0.58, -rz * 0.5, 0.044, 0]];
+    const kneeY = legLen * 0.5;
+    const ankleY = 0.055 * H;
+    legSpots.forEach(([x, z, r, front]) => {
+      const top = V(x, cy - ry * 0.3, z);
+      const knee = V(x * (front ? 1.01 : 0.97), kneeY, z * 0.98);
+      const ankle = V(x * 1.02, ankleY, z * 0.97);
+      const rTop = r * H * (goat ? 1.25 : 1.15);
+      add(ellipsoid(V(x, cy - ry * 0.62, z * 0.96), rTop * 1.35, ry * 0.42, rTop * 1.2, 0, 0, 28), 'body', mats.coat);
+      add(limb(top, knee, rTop, 0.024 * H, 24), 'leg', mats.skin);
+      add(ellipsoid(knee, 0.026 * H, 0.03 * H, 0.025 * H, 0, 0, 20), 'leg', mats.skin);
+      add(limb(knee, ankle, 0.022 * H, 0.0175 * H, 18), 'leg', mats.skin);
+      add(ellipsoid(ankle, 0.02 * H, 0.018 * H, 0.019 * H, 0, 0, 16), 'leg', mats.skin);
+      add(limb(ankle, V(ankle.x, 0, ankle.z), 0.0185 * H, 0.025 * H, 16), 'hoof', mats.skin);
     });
 
     // Tail.
     if (goat) add(limb(V(-rx * 0.96, cy + ry * 0.55, 0), V(-rx * 1.04, cy + ry * 0.98, 0), 0.022 * H, 0.012 * H), 'body', mats.skin);
     else add(limb(V(-rx * 0.99, cy + ry * 0.25, 0), V(-rx * 1.06, cy - ry * 0.6, 0), 0.04 * H, 0.022 * H), 'body', mats.coat);
 
-    // Head, muzzle, eyes, ears.
+    // Head, muzzle, eyes, ears (a throat/poll volume blends the neck into the skull).
     const headAngle = Math.atan2(headDir.y, headDir.x);
+    add(ellipsoid(neckTop.clone().lerp(headC, 0.45), 0.085 * H, 0.08 * H, 0.07 * H, headAngle * 0.6), 'head', mats.skin, headGroup);
     add(ellipsoid(headC, 0.15 * H, 0.088 * H, 0.078 * H, headAngle), 'head', mats.skin, headGroup);
     add(ellipsoid(muzzleC, 0.085 * H, 0.062 * H, 0.058 * H, headAngle), 'muzzle', mats.skin, headGroup);
     [eyeL, eyeR].forEach((e) => add(ellipsoid(e, 0.014 * H, 0.014 * H, 0.012 * H, 0, 0, 16), 'eye', mats.eye, headGroup));
@@ -2772,15 +2854,24 @@
     pivot.add(model);
     scene.add(pivot);
     const RT = Math.max(L, H) * 0.75 + 0.12;
-    const table = new THREE.Mesh(new THREE.CylinderGeometry(RT, RT * 1.015, 0.035, 96), new THREE.MeshStandardMaterial({ color: 0x123826, roughness: 0.55, metalness: 0.08 }));
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(RT, RT * 1.015, 0.035, 96), new THREE.MeshStandardMaterial({ color: 0x0A1E14, roughness: 0.42, metalness: 0.18 }));
     table.position.y = -0.0175;
     table.receiveShadow = true;
     pivot.add(table);
     const gold = new THREE.MeshStandardMaterial({ color: 0xC89B3C, roughness: 0.35, metalness: 0.75, emissive: 0x2a1d06 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(RT * 0.97, 0.006, 8, 180), gold);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(RT * 0.97, 0.0045, 8, 200), gold);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.001;
     pivot.add(ring);
+    // Concentric measurement rings: fine gold hairlines, like a biometric scan bed.
+    const hair = new THREE.MeshBasicMaterial({ color: 0xC89B3C, transparent: true, opacity: 0.38 });
+    [0.78, 0.58, 0.38].forEach((k) => {
+      const r = new THREE.Mesh(new THREE.TorusGeometry(RT * k, 0.0022, 6, 160), hair);
+      r.rotation.x = Math.PI / 2;
+      r.position.y = 0.0015;
+      pivot.add(r);
+      geos.push(r.geometry);
+    });
     for (let i = 0; i < 36; i++) {
       const tick = new THREE.Mesh(new THREE.BoxGeometry(i % 9 === 0 ? 0.07 : 0.035, 0.004, 0.008), gold);
       const ang = (i / 36) * Math.PI * 2;
@@ -2792,8 +2883,8 @@
     geos.push(table.geometry, ring.geometry);
 
     // Studio lighting: warm key with soft shadows, gold rim, cool fill.
-    scene.add(new THREE.HemisphereLight(0xfff8ec, 0x0d2b1d, 0.6));
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.25);
+    scene.add(new THREE.HemisphereLight(0xfff8ec, 0x071a11, 0.55));
+    const key = new THREE.DirectionalLight(0xfff1dc, 1.2);
     key.position.set(2.2, 3.4, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -2817,7 +2908,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     $('.spin-stage', root).appendChild(renderer.domElement);
@@ -2879,6 +2970,7 @@
       tex.dispose();
       dashed.dispose();
       gold.dispose();
+      hair.dispose();
       table.material.dispose();
       key.shadow.map?.dispose();
       renderer.dispose();

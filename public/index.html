@@ -28,9 +28,12 @@
       window.supremaLib = function (cdn, local) {
         document.write('<script src="' + (window.SUPREMA_LOCAL_ASSETS ? local : cdn) + '"><\/script>');
       };
+      window.supremaLocalFonts = function () {
+        var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/fonts/fonts.css'; document.head.appendChild(l);
+      };
       document.write(window.SUPREMA_LOCAL_ASSETS
         ? '<link rel="stylesheet" href="vendor/fonts/fonts.css">'
-        : '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap">');
+        : '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" onerror="supremaLocalFonts()">');
     })();
   </script>
 
@@ -77,12 +80,12 @@
 
   <!-- ================================================================ HEADER -->
   <header id="site-header" class="sticky top-0 z-40 bg-forest text-ivory shadow-[0_1px_0_rgba(200,155,60,.25)]">
-    <div class="max-w-[1440px] mx-auto px-4 lg:px-8 flex flex-wrap xl:flex-nowrap items-center gap-x-6 gap-y-3 py-3 xl:min-h-[76px] xl:py-0">
-      <a href="#/storefront/showroom" class="flex items-center gap-3 shrink-0 group" aria-label="Suprema home">
-        <svg viewBox="0 0 40 40" class="w-10 h-10 transition-transform duration-500 group-hover:rotate-[8deg]"><g fill="none" stroke="#C89B3C" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="20" r="18.6" stroke-opacity=".5"/><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g></svg>
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-8 flex flex-wrap xl:flex-nowrap items-center gap-x-4 sm:gap-x-6 gap-y-2 sm:gap-y-3 py-2 sm:py-3 xl:min-h-[76px] xl:py-0">
+      <a href="#/storefront/showroom" class="flex items-center gap-2.5 sm:gap-3 shrink-0 group" aria-label="Suprema home">
+        <svg viewBox="0 0 40 40" class="w-8 h-8 sm:w-10 sm:h-10 transition-transform duration-500 group-hover:rotate-[8deg]"><g fill="none" stroke="#C89B3C" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="20" r="18.6" stroke-opacity=".5"/><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g></svg>
         <span class="leading-none">
-          <span class="block font-display text-[22px] tracking-[0.34em] font-semibold">SUPREMA</span>
-          <span class="block mt-1.5 text-[8.5px] sm:text-[9.5px] tracking-[0.18em] sm:tracking-[0.24em] uppercase text-gold-300">Livestock • Genetics • Performance</span>
+          <span class="block font-display text-[17px] sm:text-[22px] tracking-[0.26em] sm:tracking-[0.34em] font-semibold">SUPREMA</span>
+          <span class="block mt-1 sm:mt-1.5 text-[7.5px] sm:text-[9.5px] tracking-[0.12em] sm:tracking-[0.24em] uppercase text-gold-300">Livestock • Genetics • Performance</span>
         </span>
       </a>
 
@@ -215,7 +218,7 @@
       <!-- ------------------------------------------------ 2. GROUP-BUY -->
       <div data-tab-panel="groupbuy" hidden>
         <div class="section-hero">
-          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-14 grid lg:grid-cols-12 gap-10 items-center">
+          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-10 lg:py-11 grid lg:grid-cols-12 gap-8 items-center">
             <div class="lg:col-span-7">
               <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · Group-Buy Split Engine</p>
               <h2 class="font-display text-4xl lg:text-5xl font-semibold mt-4 max-w-3xl">Split a premium ram, <em class="text-gold-400 font-medium">fairly and beautifully.</em></h2>
@@ -228,15 +231,13 @@
             </ol>
           </div>
         </div>
-        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-10 grid lg:grid-cols-12 gap-6">
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-8 grid lg:grid-cols-12 gap-6">
           <div class="lg:col-span-5 space-y-6">
             <div class="card p-6">
               <div class="step-head"><span class="step-num">1</span><div><p class="font-semibold">Choose an available animal</p><p class="text-sm text-ink-500">Only unreserved, vet-cleared animals can be split.</p></div></div>
-              <div id="gb-animals" class="mt-5 grid gap-2.5" role="radiogroup" aria-label="Animal to split"></div>
-            </div>
-            <div class="card p-6">
-              <div class="step-head"><span class="step-num">2</span><div><p class="font-semibold">How many shares?</p><p class="text-sm text-ink-500">Each share is an equal, individually packed portion.</p></div></div>
-              <div class="seg seg-lg mt-5" id="gb-shares" role="radiogroup" aria-label="Number of shares">
+              <div id="gb-animals" class="mt-4 grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Animal to split"></div>
+              <div class="step-head mt-5 pt-5 border-t border-ivory-300"><span class="step-num">2</span><div><p class="font-semibold">How many shares?</p><p class="text-sm text-ink-500">Each share is an equal, individually packed portion.</p></div></div>
+              <div class="seg seg-lg mt-4" id="gb-shares" role="radiogroup" aria-label="Number of shares">
                 <button type="button" data-shares="2">2</button>
                 <button type="button" data-shares="4">4</button>
                 <button type="button" data-shares="6">6</button>
@@ -346,13 +347,14 @@
                   <button type="button" class="btn btn-cam" id="cam-switch"><i data-lucide="repeat"></i><span>Switch to Bay 2</span></button>
                 </div>
               </div>
+              <p class="cam-phase"><i data-lucide="cctv"></i><span><strong>Phase 2 Live Stream Preview</strong> · Connects directly to Suprema's custom treadmill bay IP cameras</span></p>
             </div>
             <div class="lg:col-span-4 space-y-6" id="cam-side"></div>
           </div>
           <div class="mt-6 grid md:grid-cols-3 gap-6">
-            <div class="card p-5"><div class="chart-head"><p class="chart-title">Weight progression</p><p class="chart-sub">Live weight, kg · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-weight" aria-label="Weight in kilograms over four weeks" role="img"></canvas></div></div>
-            <div class="card p-5"><div class="chart-head"><p class="chart-title">Stamina progression</p><p class="chart-sub">Continuous treadmill minutes · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-stamina" aria-label="Treadmill stamina minutes over four weeks" role="img"></canvas></div></div>
-            <div class="card p-5"><div class="chart-head"><p class="chart-title">Daily salt-lick intake</p><p class="chart-sub">Grams per day · last 7 days</p></div><div class="chart-box h-56"><canvas id="chart-salt" aria-label="Daily salt-lick intake in grams over seven days" role="img"></canvas></div></div>
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Weight progression</p><p class="chart-sub">SUP-A07 Kabiyesi · live weight, kg · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-weight" aria-label="Weight in kilograms over four weeks" role="img"></canvas></div></div>
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Stamina progression</p><p class="chart-sub">SUP-A07 Kabiyesi · treadmill minutes · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-stamina" aria-label="Treadmill stamina minutes over four weeks" role="img"></canvas></div></div>
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Daily salt-lick intake</p><p class="chart-sub">SUP-A07 Kabiyesi · grams per day · 7 days</p></div><div class="chart-box h-56"><canvas id="chart-salt" aria-label="Daily salt-lick intake in grams over seven days" role="img"></canvas></div></div>
           </div>
         </div>
       </div>
@@ -403,7 +405,7 @@
       </div>
 
       <div class="max-w-[1440px] mx-auto px-4 lg:px-8 -mt-2 pb-24">
-        <div id="kpi-strip" class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 -mt-6 relative z-10"></div>
+        <div id="kpi-strip" class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 -mt-6 relative z-10"></div>
 
         <div class="mt-6 grid xl:grid-cols-12 gap-6">
           <div class="card p-6 xl:col-span-4">
@@ -450,6 +452,24 @@
             <div id="movement-log" class="movement-log"></div>
           </div>
         </div>
+
+        <aside class="phase3-card mt-6" aria-label="Phase 3 roadmap module">
+          <div class="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="max-w-2xl">
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Phase 3 Roadmap Module</span>
+                <span class="badge badge-gold"><i data-lucide="hourglass"></i>Planned for Arena Launch</span>
+              </div>
+              <h3 class="font-display text-2xl sm:text-3xl font-semibold text-ivory mt-3">Oworonshoki Multi-Purpose Arena Hub</h3>
+              <p class="text-ivory/65 mt-2 text-sm sm:text-base">The same command centre extends to arena ticketing, competitor entries and hospitality the day the arena opens.</p>
+            </div>
+            <ul class="flex flex-wrap gap-2.5 lg:max-w-[560px] lg:justify-end">
+              <li class="phase3-pill"><i data-lucide="ticket"></i>Thousands-Seat QR Ticketing</li>
+              <li class="phase3-pill"><i data-lucide="globe"></i>Ghana &amp; Benin Competitor Registration</li>
+              <li class="phase3-pill"><i data-lucide="bed-double"></i>Stabling &amp; Hospitality Bookings</li>
+            </ul>
+          </div>
+        </aside>
       </div>
     </section>
   </main>

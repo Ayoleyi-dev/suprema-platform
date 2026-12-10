@@ -10,7 +10,7 @@ window.SUPREMA_SEED = {
     "brand": "Suprema Livestock & Genetics",
     "tagline": "Livestock • Genetics • Performance",
     "city": "Lagos, Nigeria",
-    "seed_version": "2026.12.10",
+    "seed_version": "2026.12.11",
     "currency": {
       "base": "NGN",
       "rates": {
@@ -1598,7 +1598,7 @@ window.SUPREMA_SEED = {
           },
           {
             "date": "2026-11-20",
-            "treatment": "Pre-lambing selenium + vitamin E",
+            "treatment": "Pre-kidding selenium + vitamin E",
             "by": "Dr. Tolu Bankole, DVM"
           }
         ]
@@ -1912,10 +1912,12 @@ window.SUPREMA_SEED = {
           "line_total_ngn": 375000
         }
       ],
-      "est_monthly_ngn": 375000,
+      "est_monthly_ngn": 384000,
       "notes": "Supply for 14 member farms",
       "status": "Contacted",
-      "offset_minutes": 3020
+      "offset_minutes": 3020,
+      "items_total_ngn": 375000,
+      "delivery_fee_ngn": 9000
     }
   ],
   "stock_movements": [

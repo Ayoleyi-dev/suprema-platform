@@ -36,6 +36,9 @@ async def lifespan(_app: FastAPI):
     if not db.db_exists():
         counts = seeder.seed(rebuild=True)
         print(f"[suprema] Database was empty; seeded {db.DB_PATH.name}: {counts}")
+    else:
+        with db.session() as conn:
+            db.init_schema(conn)  # adds any columns introduced since this database was created
     yield
 
 
@@ -505,13 +508,15 @@ def create_wholesale(body: WholesaleIn):
                     unit_price = tier["unit_price_ngn"]
             lines.append({"product_id": product["id"], "name": product["name"], "units": line.units,
                           "unit_price_ngn": unit_price, "line_total_ngn": unit_price * line.units})
-        est = sum(l["line_total_ngn"] for l in lines)
+        items_total = sum(l["line_total_ngn"] for l in lines)
+        est = items_total + zone["fee_ngn"]
         ts = db.now_iso()
         cur = conn.execute(
             """INSERT INTO wholesale_inquiries (business_name, contact_name, phone, email, delivery_zone, frequency, lines,
-                   est_monthly_ngn, notes, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?, 'Pending', ?, ?)""",
+                   items_total_ngn, delivery_fee_ngn, est_monthly_ngn, notes, status, created_at, updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?, 'Pending', ?, ?)""",
             [body.business_name, body.contact_name, body.phone, body.email, zone["id"], body.frequency, db.dumps(lines),
-             est, body.notes, ts, ts])
+             items_total, zone["fee_ngn"], est, body.notes, ts, ts])
         inquiry_id = cur.lastrowid
         conn.execute("UPDATE wholesale_inquiries SET ref = ? WHERE id = ?", [f"WHL-{3106 + inquiry_id}", inquiry_id])
         inquiry = db.row_to_dict(conn.execute("SELECT * FROM wholesale_inquiries WHERE id = ?", [inquiry_id]).fetchone())

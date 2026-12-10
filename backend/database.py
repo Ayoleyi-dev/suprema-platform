@@ -153,6 +153,8 @@ CREATE TABLE IF NOT EXISTS wholesale_inquiries (
     delivery_zone   TEXT NOT NULL,
     frequency       TEXT NOT NULL,
     lines           TEXT NOT NULL,
+    items_total_ngn INTEGER NOT NULL DEFAULT 0,
+    delivery_fee_ngn INTEGER NOT NULL DEFAULT 0,
     est_monthly_ngn INTEGER NOT NULL,
     notes           TEXT NOT NULL DEFAULT '',
     status          TEXT NOT NULL DEFAULT 'Pending',
@@ -227,11 +229,32 @@ def transaction() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+# Columns added after the first release; ALTERed into databases created before them.
+MIGRATIONS = {
+    "wholesale_inquiries": {
+        "items_total_ngn": "INTEGER NOT NULL DEFAULT 0",
+        "delivery_fee_ngn": "INTEGER NOT NULL DEFAULT 0",
+    },
+}
+
+
 def init_schema(conn: sqlite3.Connection, drop: bool = False) -> None:
     if drop:
         for table in TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {table}")
     conn.executescript(SCHEMA)
+    migrate(conn)
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, columns in MIGRATIONS.items():
+        existing = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, ddl in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+    # Older rows stored the item subtotal as the estimate; keep them self-consistent.
+    conn.execute("UPDATE wholesale_inquiries SET items_total_ngn = est_monthly_ngn - delivery_fee_ngn "
+                 "WHERE items_total_ngn = 0 AND est_monthly_ngn > 0")
 
 
 def dumps(value: Any) -> str:

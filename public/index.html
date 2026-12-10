@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Suprema Livestock & Genetics · Lagos</title>
+  <meta name="description" content="Vet-certified premium livestock, Share-a-Ram group buys, local R&D agro-nutrition and elite AI genetics, from Suprema in Lagos, Nigeria.">
+  <meta name="theme-color" content="#0D2B1D">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%230D2B1D'/%3E%3Cg fill='none' stroke='%23C89B3C' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3'/%3E%3Cpath d='M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3'/%3E%3Cpath d='M17 16l3 14 3-14'/%3E%3C/g%3E%3C/svg%3E">
+
+  <!-- Report image failures that happen before app.js loads; app.js swaps in SVG fallbacks. -->
+  <script>
+    window.__imgFailures = [];
+    document.addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'IMG') { if (window.SupremaImageFallback) window.SupremaImageFallback(t); else window.__imgFailures.push(t); }
+    }, true);
+  </script>
+
+  <!-- Asset loader. Served from this machine / local network / file:// (the live demo): pinned
+       vendor copies, so venue Wi-Fi can never stall the page. Hosted (e.g. GitHub Pages): CDN first,
+       with the vendor copy as an automatic fallback. -->
+  <script>
+    (function () {
+      var h = location.hostname;
+      window.SUPREMA_LOCAL_ASSETS = location.protocol === 'file:' || h === '' || h === 'localhost' || h === '127.0.0.1' ||
+        /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h) || /\.local$/.test(h);
+      window.supremaLib = function (cdn, local) {
+        document.write('<script src="' + (window.SUPREMA_LOCAL_ASSETS ? local : cdn) + '"><\/script>');
+      };
+      document.write(window.SUPREMA_LOCAL_ASSETS
+        ? '<link rel="stylesheet" href="vendor/fonts/fonts.css">'
+        : '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap">');
+    })();
+  </script>
+
+  <script>supremaLib('https://cdn.tailwindcss.com/3.4.17', 'vendor/tailwindcss-3.4.17.js')</script>
+  <script>window.tailwind || document.write('<script src="vendor/tailwindcss-3.4.17.js"><\/script>')</script>
+  <script>
+    if (window.tailwind) tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            forest: { DEFAULT: '#0D2B1D', 950: '#07190F', 900: '#0D2B1D', 800: '#123826', 700: '#1A4A33', 600: '#215C40', 500: '#1E7A4C', 200: '#C9DDCF', 100: '#E4EEE7', 50: '#F1F6F2' },
+            gold: { DEFAULT: '#C89B3C', 800: '#7A5B1C', 700: '#946F22', 600: '#B3872F', 500: '#C89B3C', 400: '#D6B265', 300: '#E4CB93', 200: '#EFDFBB', 100: '#F6EDD9', 50: '#FBF7EE' },
+            ivory: { DEFAULT: '#F9F8F4', 200: '#F1EFE7', 300: '#E7E3D7' },
+            ink: { DEFAULT: '#1E293B', 600: '#475569', 500: '#64748B', 400: '#94A3B8' }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'],
+            display: ['"Playfair Display"', 'Georgia', 'Cambria', 'serif']
+          }
+        }
+      }
+    };
+  </script>
+  <script>supremaLib('https://cdn.jsdelivr.net/npm/lucide@1.89.0/dist/umd/lucide.min.js', 'vendor/lucide-1.89.0.min.js')</script>
+  <script>window.lucide || document.write('<script src="vendor/lucide-1.89.0.min.js"><\/script>')</script>
+  <script>supremaLib('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', 'vendor/chart-4.4.7.umd.min.js')</script>
+  <script>window.Chart || document.write('<script src="vendor/chart-4.4.7.umd.min.js"><\/script>')</script>
+  <script>supremaLib('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', 'vendor/qrcode-generator-1.4.4.min.js')</script>
+  <script>window.qrcode || document.write('<script src="vendor/qrcode-generator-1.4.4.min.js"><\/script>')</script>
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-ivory text-ink font-sans antialiased is-loading" data-mode="storefront">
+
+  <!-- Brand splash: hides the CDN styling pass and the API probe -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <svg viewBox="0 0 40 40" class="splash-mark"><g fill="none" stroke="#C89B3C" stroke-width="1.6" stroke-linecap="round"><circle cx="20" cy="20" r="18.6" stroke-opacity=".45"/><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g></svg>
+      <div class="splash-word">SUPREMA</div>
+      <div class="splash-tag">Livestock • Genetics • Performance</div>
+      <div class="splash-bar"><span></span></div>
+    </div>
+  </div>
+
+  <!-- ================================================================ HEADER -->
+  <header id="site-header" class="sticky top-0 z-40 bg-forest text-ivory shadow-[0_1px_0_rgba(200,155,60,.25)]">
+    <div class="max-w-[1440px] mx-auto px-4 lg:px-8 flex flex-wrap xl:flex-nowrap items-center gap-x-6 gap-y-3 py-3 xl:min-h-[76px] xl:py-0">
+      <a href="#/storefront/showroom" class="flex items-center gap-3 shrink-0 group" aria-label="Suprema home">
+        <svg viewBox="0 0 40 40" class="w-10 h-10 transition-transform duration-500 group-hover:rotate-[8deg]"><g fill="none" stroke="#C89B3C" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="20" r="18.6" stroke-opacity=".5"/><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g></svg>
+        <span class="leading-none">
+          <span class="block font-display text-[22px] tracking-[0.34em] font-semibold">SUPREMA</span>
+          <span class="block mt-1.5 text-[8.5px] sm:text-[9.5px] tracking-[0.18em] sm:tracking-[0.24em] uppercase text-gold-300">Livestock • Genetics • Performance</span>
+        </span>
+      </a>
+
+      <nav class="order-3 xl:order-none w-full xl:w-auto xl:mx-auto" aria-label="Experience mode">
+        <div class="mode-switch" role="tablist">
+          <button type="button" role="tab" data-mode-btn="storefront"><i data-lucide="store"></i><span><span class="hidden sm:inline">Customer </span>Storefront</span></button>
+          <button type="button" role="tab" data-mode-btn="kiosk"><i data-lucide="tablet"></i><span><span class="hidden sm:inline">Reception </span>Kiosk</span></button>
+          <button type="button" role="tab" data-mode-btn="command"><i data-lucide="layout-dashboard"></i><span><span class="hidden sm:inline">Suprema </span>Command</span></button>
+        </div>
+      </nav>
+
+      <div class="ml-auto xl:ml-0 flex items-center gap-3">
+        <div class="currency-switch" role="radiogroup" aria-label="Display currency">
+          <button type="button" role="radio" data-currency="NGN" aria-label="Nigerian naira"><span class="hidden sm:inline">NGN (₦)</span><span class="sm:hidden">₦</span></button>
+          <button type="button" role="radio" data-currency="GBP" aria-label="British pound"><span class="hidden sm:inline">GBP (£)</span><span class="sm:hidden">£</span></button>
+          <button type="button" role="radio" data-currency="USD" aria-label="US dollar"><span class="hidden sm:inline">USD ($)</span><span class="sm:hidden">$</span></button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============================================================ STOREFRONT -->
+    <section id="mode-storefront" data-mode-panel="storefront">
+      <div class="storefront-nav sticky z-30 bg-ivory/90 backdrop-blur-md border-b border-ivory-300">
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8">
+          <div class="tab-strip" role="tablist" aria-label="Storefront sections">
+            <button type="button" role="tab" data-tab-btn="showroom"><i data-lucide="sparkles"></i>Showroom</button>
+            <button type="button" role="tab" data-tab-btn="groupbuy"><i data-lucide="users"></i>Share-a-Ram</button>
+            <button type="button" role="tab" data-tab-btn="agro"><i data-lucide="leaf"></i>Agro-Store</button>
+            <button type="button" role="tab" data-tab-btn="genetics"><i data-lucide="dna"></i>Genetics &amp; AI</button>
+            <button type="button" role="tab" data-tab-btn="cam"><i data-lucide="video"></i>Champion Cam</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ 1. SHOWROOM -->
+      <div data-tab-panel="showroom">
+        <div class="hero relative overflow-hidden bg-forest text-ivory">
+          <img src="assets/img/hero-flock.jpg" alt="Suprema rams resting in a clean, shaded pen" class="absolute inset-0 w-full h-full object-cover hero-img" data-fallback="flock" data-label="Suprema Showroom" fetchpriority="high">
+          <div class="absolute inset-0 hero-veil"></div>
+          <div class="relative max-w-[1440px] mx-auto px-4 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-12 gap-10 items-center">
+            <div class="lg:col-span-7">
+              <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Lagos' premium livestock house</p>
+              <h1 class="font-display text-[40px] leading-[1.05] sm:text-6xl lg:text-[68px] font-semibold mt-5">
+                Premium livestock.<br><em class="text-gold-400 font-medium">Zero market stress.</em>
+              </h1>
+              <p class="mt-6 text-lg text-ivory/80 max-w-xl leading-relaxed">
+                Every Suprema animal is vet-certified, weighed on a calibrated scale and sold at a fixed, published price.
+                Choose live delivery or hygienic processing, pick a two-hour window, and we handle the rest.
+              </p>
+              <div class="mt-9 flex flex-wrap gap-3">
+                <button type="button" class="btn btn-gold btn-lg" data-action="scroll-showroom"><i data-lucide="sparkles"></i>Browse the Showroom</button>
+                <button type="button" class="btn btn-glass btn-lg" data-action="goto-tab" data-tab="groupbuy"><i data-lucide="users"></i>Split a Ram with Friends</button>
+              </div>
+              <dl class="mt-12 grid grid-cols-3 max-w-lg gap-6 border-t border-ivory/15 pt-6">
+                <div><dt class="text-[11px] uppercase tracking-[0.18em] text-ivory/60">Animals on-site</dt><dd class="font-display text-3xl mt-1" id="hero-herd">162</dd></div>
+                <div><dt class="text-[11px] uppercase tracking-[0.18em] text-ivory/60">Dispatch windows</dt><dd class="font-display text-3xl mt-1">2 hrs</dd></div>
+                <div><dt class="text-[11px] uppercase tracking-[0.18em] text-ivory/60">Vet-cleared</dt><dd class="font-display text-3xl mt-1">100%</dd></div>
+              </dl>
+            </div>
+
+            <div class="lg:col-span-5">
+              <div class="compare-card">
+                <div class="flex items-center justify-between px-6 pt-5 pb-4">
+                  <p class="font-display text-xl">The Suprema difference</p>
+                  <span class="badge badge-gold"><i data-lucide="shield-check"></i>Certified</span>
+                </div>
+                <div class="compare-grid">
+                  <div class="compare-head"></div>
+                  <div class="compare-head text-gold-300">Suprema</div>
+                  <div class="compare-head text-ivory/50">Open market</div>
+                  <div class="compare-label"><i data-lucide="heart-pulse"></i>Health</div>
+                  <div class="compare-yes">Vet-certified, documented</div>
+                  <div class="compare-no">Unknown, unchecked</div>
+                  <div class="compare-label"><i data-lucide="scale"></i>Weight</div>
+                  <div class="compare-yes">Calibrated scale proof</div>
+                  <div class="compare-no">Guessed &amp; haggled</div>
+                  <div class="compare-label"><i data-lucide="tag"></i>Price</div>
+                  <div class="compare-yes">Fixed &amp; transparent</div>
+                  <div class="compare-no">Middlemen mark-ups</div>
+                  <div class="compare-label"><i data-lucide="sparkles"></i>Hygiene</div>
+                  <div class="compare-yes">Clean pens &amp; processing</div>
+                  <div class="compare-no">Mud, crowds, roadside</div>
+                  <div class="compare-label"><i data-lucide="truck"></i>Dispatch</div>
+                  <div class="compare-yes">Punctual 2-hour windows</div>
+                  <div class="compare-no">Self-transport stress</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8">
+          <div class="trust-row -mt-10 relative z-10 grid md:grid-cols-3 gap-4">
+            <div class="trust-badge"><span class="trust-icon"><i data-lucide="shield-check"></i></span><div><p class="font-semibold">Vet-Certified Health</p><p class="text-sm text-ink-500">Signed clearance &amp; vaccination log for every animal.</p></div></div>
+            <div class="trust-badge"><span class="trust-icon"><i data-lucide="scale"></i></span><div><p class="font-semibold">Exact Verified Weight</p><p class="text-sm text-ink-500">Weighed on a calibrated scale, photo-proof included.</p></div></div>
+            <div class="trust-badge"><span class="trust-icon"><i data-lucide="truck"></i></span><div><p class="font-semibold">Clean Facility &amp; Punctual Dispatch</p><p class="text-sm text-ink-500">Sanitised pens, hygienic processing, 2-hour slots.</p></div></div>
+          </div>
+
+          <div id="showroom" class="pt-16 pb-6 flex flex-col lg:flex-row lg:items-end gap-6 justify-between scroll-mt-32">
+            <div>
+              <p class="eyebrow text-gold-700"><span class="eyebrow-line"></span>The Showroom</p>
+              <h2 class="section-title mt-3">This week's certified selection</h2>
+              <p class="text-ink-500 mt-2 max-w-xl">Fixed prices, verified weights, live or hygienically processed. Tap any animal for photos, scale proof and instant checkout.</p>
+            </div>
+            <div class="flex flex-col gap-3 lg:items-end">
+              <div class="filter-group" data-filter-group="category" role="radiogroup" aria-label="Category">
+                <span class="filter-label">Category</span>
+                <button type="button" data-filter="All">All</button>
+                <button type="button" data-filter="Rams">Rams</button>
+                <button type="button" data-filter="Rare Goats">Rare Goats</button>
+                <button type="button" data-filter="Event Ready">Event Ready</button>
+              </div>
+              <div class="filter-group" data-filter-group="weight" role="radiogroup" aria-label="Weight tier">
+                <span class="filter-label">Weight</span>
+                <button type="button" data-filter="All">All</button>
+                <button type="button" data-filter="35-50">35–50kg</button>
+                <button type="button" data-filter="50-70">50–70kg</button>
+                <button type="button" data-filter="70+">70kg+</button>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm text-ink-500 mb-5" id="showroom-count" aria-live="polite"></p>
+          <div id="showroom-grid" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-6 pb-24"></div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ 2. GROUP-BUY -->
+      <div data-tab-panel="groupbuy" hidden>
+        <div class="section-hero">
+          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-14 grid lg:grid-cols-12 gap-10 items-center">
+            <div class="lg:col-span-7">
+              <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · Group-Buy Split Engine</p>
+              <h2 class="font-display text-4xl lg:text-5xl font-semibold mt-4 max-w-3xl">Split a premium ram, <em class="text-gold-400 font-medium">fairly and beautifully.</em></h2>
+              <p class="mt-4 text-ivory/75 max-w-2xl">Pick an animal, choose how many households are sharing, and we weigh, portion and hygienically package equal shares, delivered to each address across Lagos.</p>
+            </div>
+            <ol class="lg:col-span-5 grid grid-cols-3 gap-3">
+              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">2–8</span><p class="text-sm text-ivory/80 mt-2">households share one vet-certified animal</p></li>
+              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">=kg</span><p class="text-sm text-ivory/80 mt-2">equal shares, weighed on a calibrated scale</p></li>
+              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">1 link</span><p class="text-sm text-ivory/80 mt-2">WhatsApp invite with each person's exact cost</p></li>
+            </ol>
+          </div>
+        </div>
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-10 grid lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-5 space-y-6">
+            <div class="card p-6">
+              <div class="step-head"><span class="step-num">1</span><div><p class="font-semibold">Choose an available animal</p><p class="text-sm text-ink-500">Only unreserved, vet-cleared animals can be split.</p></div></div>
+              <div id="gb-animals" class="mt-5 grid gap-2.5" role="radiogroup" aria-label="Animal to split"></div>
+            </div>
+            <div class="card p-6">
+              <div class="step-head"><span class="step-num">2</span><div><p class="font-semibold">How many shares?</p><p class="text-sm text-ink-500">Each share is an equal, individually packed portion.</p></div></div>
+              <div class="seg seg-lg mt-5" id="gb-shares" role="radiogroup" aria-label="Number of shares">
+                <button type="button" data-shares="2">2</button>
+                <button type="button" data-shares="4">4</button>
+                <button type="button" data-shares="6">6</button>
+                <button type="button" data-shares="8">8</button>
+              </div>
+            </div>
+            <div class="calc-card" id="gb-calc" aria-live="polite"></div>
+          </div>
+
+          <div class="lg:col-span-7 space-y-6">
+            <form id="gb-form" class="card p-6" novalidate>
+              <div class="step-head"><span class="step-num">3</span><div><p class="font-semibold">Who's sharing?</p><p class="text-sm text-ink-500">One row per share. Add a gift note to send a portion as a gift.</p></div></div>
+              <div id="gb-participants" class="mt-5 space-y-3"></div>
+              <div class="form-error" hidden></div>
+              <div class="mt-6 flex flex-wrap items-center gap-4 justify-between border-t border-ivory-300 pt-5">
+                <p class="text-sm text-ink-500 flex items-center gap-2"><i data-lucide="lock" class="w-4 h-4"></i>Creating a split reserves the animal for your group.</p>
+                <button type="submit" class="btn btn-whatsapp btn-lg"><i data-lucide="message-circle"></i>Create Shareable WhatsApp Split</button>
+              </div>
+            </form>
+            <div id="gb-result" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ 3. AGRO-STORE -->
+      <div data-tab-panel="agro" hidden>
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 pt-12 pb-24">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div>
+              <p class="eyebrow text-gold-700"><span class="eyebrow-line"></span>Suprema Agro-Store · Local R&amp;D</p>
+              <h2 class="section-title mt-3">Nutrition engineered in Lagos</h2>
+              <p class="text-ink-500 mt-2 max-w-2xl">The same feeds, licks and vet packs that condition our own herd, now available for your farm at a fraction of imported prices.</p>
+            </div>
+            <div class="seg seg-pill" id="agro-mode" role="radiogroup" aria-label="Pricing mode">
+              <button type="button" data-agro-mode="retail"><i data-lucide="shopping-bag"></i>Retail</button>
+              <button type="button" data-agro-mode="b2b"><i data-lucide="building-2"></i>B2B Farm Wholesale</button>
+            </div>
+          </div>
+          <div id="agro-b2b-banner" class="b2b-banner mt-8" hidden>
+            <div class="flex items-start gap-4">
+              <span class="trust-icon !bg-gold/15 !text-gold-300"><i data-lucide="repeat"></i></span>
+              <div>
+                <p class="font-semibold text-ivory">Farm Wholesale Programme</p>
+                <p class="text-sm text-ivory/70">Carton pricing from 10 units, deeper tiers from 50. Set a monthly auto-restock and our fleet delivers before you run out.</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-gold shrink-0" data-action="open-wholesale"><i data-lucide="repeat"></i>Request Monthly Auto-Restock</button>
+          </div>
+          <div id="agro-flagship" class="mt-8"></div>
+          <div id="agro-grid" class="mt-6 grid md:grid-cols-3 gap-6"></div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ 4. GENETICS -->
+      <div data-tab-panel="genetics" hidden>
+        <div class="biosecurity-banner">
+          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-5 flex flex-col md:flex-row md:items-center gap-4">
+            <span class="bio-seal"><i data-lucide="shield-check"></i></span>
+            <p class="font-display text-lg md:text-xl leading-snug"><strong class="text-gold-300 font-semibold">100% Controlled Artificial Insemination by In-House Vets</strong> <span class="text-ivory/80">— Zero Natural Mating Contact, Maximum Herd Biosecurity.</span></p>
+          </div>
+        </div>
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 pt-12 pb-24">
+          <p class="eyebrow text-gold-700"><span class="eyebrow-line"></span>Elite Genetics &amp; AI Stud Registry</p>
+          <h2 class="section-title mt-3">Champion bloodlines, delivered by syringe</h2>
+          <p class="text-ink-500 mt-2 max-w-2xl">Upgrade your flock with semen from Suprema's elite sires. Every insemination is performed by our vets on your premises or at Suprema, with no animal-to-animal contact.</p>
+          <div id="stud-grid" class="mt-10 grid lg:grid-cols-2 gap-8"></div>
+          <div class="mt-14">
+            <p class="eyebrow text-gold-700"><span class="eyebrow-line"></span>How an AI session works</p>
+            <ol class="mt-6 grid md:grid-cols-4 gap-4">
+              <li class="process-step"><span>01</span><p class="font-semibold mt-3">Vet consultation</p><p class="text-sm text-ink-500 mt-1">Flock health review and breeding goals.</p></li>
+              <li class="process-step"><span>02</span><p class="font-semibold mt-3">Heat synchronisation</p><p class="text-sm text-ink-500 mt-1">Ewes and does cycled together for one visit.</p></li>
+              <li class="process-step"><span>03</span><p class="font-semibold mt-3">In-house insemination</p><p class="text-sm text-ink-500 mt-1">Graded straws thawed and placed by our vets.</p></li>
+              <li class="process-step"><span>04</span><p class="font-semibold mt-3">Day-35 scan</p><p class="text-sm text-ink-500 mt-1">Ultrasound confirmation and a pedigree record.</p></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <!-- ------------------------------------------------ 5. CHAMPION CAM -->
+      <div data-tab-panel="cam" hidden>
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 pt-10 pb-24">
+          <div class="owner-bar" id="cam-owner"></div>
+          <div class="mt-6 grid lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-8">
+              <div class="cam-shell" id="cam-shell">
+                <div class="cam-view" id="cam-view">
+                  <img id="cam-img" src="assets/img/cam-bay1.jpg" alt="Live treadmill camera feed" class="cam-img" data-fallback="ram" data-label="Treadmill Bay Feed">
+                  <div class="cam-belt"></div>
+                  <div class="cam-scanlines"></div>
+                  <div class="cam-vignette"></div>
+                  <div class="cam-static" id="cam-static"></div>
+                  <div class="cam-hud-top">
+                    <span class="cam-live"><span id="cam-label">TREADMILL BAY 1</span> — LIVE <span class="cam-dot">●</span></span>
+                    <span class="cam-rec">REC <span id="cam-timer">00:00:00</span></span>
+                  </div>
+                  <div class="cam-corner tl"></div><div class="cam-corner tr"></div><div class="cam-corner bl"></div><div class="cam-corner br"></div>
+                  <div class="cam-hud-bottom">
+                    <div class="cam-animal" id="cam-animal"></div>
+                    <div class="cam-clock" id="cam-clock"></div>
+                  </div>
+                </div>
+                <div class="cam-telemetry">
+                  <div class="tele"><span class="tele-label">Speed</span><span class="tele-value" id="tele-speed">4.5</span><span class="tele-unit">km/h</span></div>
+                  <div class="tele"><span class="tele-label">Incline</span><span class="tele-value" id="tele-incline">3</span><span class="tele-unit">%</span></div>
+                  <div class="tele"><span class="tele-label">Heart rate</span><span class="tele-value" id="tele-heart">96</span><span class="tele-unit">bpm</span></div>
+                  <div class="tele"><span class="tele-label">Distance</span><span class="tele-value" id="tele-distance">0.00</span><span class="tele-unit">km</span></div>
+                  <button type="button" class="btn btn-cam" id="cam-switch"><i data-lucide="repeat"></i><span>Switch to Bay 2</span></button>
+                </div>
+              </div>
+            </div>
+            <div class="lg:col-span-4 space-y-6" id="cam-side"></div>
+          </div>
+          <div class="mt-6 grid md:grid-cols-3 gap-6">
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Weight progression</p><p class="chart-sub">Live weight, kg · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-weight" aria-label="Weight in kilograms over four weeks" role="img"></canvas></div></div>
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Stamina progression</p><p class="chart-sub">Continuous treadmill minutes · 4 weeks</p></div><div class="chart-box h-56"><canvas id="chart-stamina" aria-label="Treadmill stamina minutes over four weeks" role="img"></canvas></div></div>
+            <div class="card p-5"><div class="chart-head"><p class="chart-title">Daily salt-lick intake</p><p class="chart-sub">Grams per day · last 7 days</p></div><div class="chart-box h-56"><canvas id="chart-salt" aria-label="Daily salt-lick intake in grams over seven days" role="img"></canvas></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ KIOSK -->
+    <section id="mode-kiosk" data-mode-panel="kiosk" hidden>
+      <div class="kiosk-top relative overflow-hidden">
+        <img src="assets/img/facility-pen.jpg" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover opacity-25 mix-blend-luminosity" data-fallback="flock" data-label="Suprema Facility">
+        <div class="relative max-w-[1440px] mx-auto px-5 lg:px-10 py-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div>
+            <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Reception Kiosk · Front Desk</p>
+            <h2 class="font-display text-4xl md:text-5xl font-semibold mt-3">Welcome to Suprema</h2>
+            <p class="text-ivory/75 text-lg mt-2">Tap any animal to reserve it instantly. Pay at the cashier.</p>
+          </div>
+          <div class="text-right">
+            <p class="font-display text-5xl tabular-nums" id="kiosk-clock">--:--</p>
+            <p class="text-gold-300 text-sm tracking-[0.18em] uppercase mt-1" id="kiosk-date"></p>
+          </div>
+        </div>
+      </div>
+      <div class="max-w-[1440px] mx-auto px-5 lg:px-10 py-8">
+        <div class="kiosk-filters" id="kiosk-filters" role="radiogroup" aria-label="Kiosk category">
+          <button type="button" data-kiosk-filter="All"><i data-lucide="sparkles"></i>All Animals</button>
+          <button type="button" data-kiosk-filter="Rams"><i data-lucide="crown"></i>Rams</button>
+          <button type="button" data-kiosk-filter="Rare Goats"><i data-lucide="star"></i>Rare Goats</button>
+          <button type="button" data-kiosk-filter="Event Ready"><i data-lucide="award"></i>Event Ready</button>
+        </div>
+        <div id="kiosk-grid" class="mt-8 grid md:grid-cols-2 xl:grid-cols-3 gap-6 pb-16"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ COMMAND -->
+    <section id="mode-command" data-mode-panel="command" hidden>
+      <div class="command-top">
+        <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div>
+            <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Suprema Command · Private</p>
+            <h2 class="font-display text-4xl font-semibold mt-3">Executive &amp; Operations Overview</h2>
+            <p class="text-ivory/70 mt-2" id="command-date"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="sync-chip" id="command-sync"><span class="sync-dot"></span><span>Syncing…</span></span>
+            <button type="button" class="btn btn-glass btn-sm" data-action="refresh-command"><i data-lucide="refresh-cw"></i>Refresh</button>
+            <button type="button" class="btn btn-glass btn-sm" id="reset-demo"><i data-lucide="rotate-ccw"></i><span>Reset Demo Data</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="max-w-[1440px] mx-auto px-4 lg:px-8 -mt-2 pb-24">
+        <div id="kpi-strip" class="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 -mt-6 relative z-10"></div>
+
+        <div class="mt-6 grid xl:grid-cols-12 gap-6">
+          <div class="card p-6 xl:col-span-4">
+            <div class="panel-head"><div><p class="panel-title">Herd composition</p><p class="panel-sub">Total animals on-site, by unit</p></div><i data-lucide="chart-pie" class="panel-icon"></i></div>
+            <div class="relative mx-auto mt-4 w-[220px] h-[220px]">
+              <canvas id="chart-herd" role="img" aria-label="Herd composition doughnut chart"></canvas>
+              <div class="absolute inset-0 grid place-items-center pointer-events-none text-center">
+                <div><p class="font-display text-4xl font-semibold leading-none" id="herd-total">162</p><p class="text-[11px] uppercase tracking-[0.2em] text-ink-500 mt-1.5">on-site</p></div>
+              </div>
+            </div>
+            <table class="herd-legend mt-5 w-full text-sm" id="herd-legend"></table>
+          </div>
+
+          <div class="card p-6 xl:col-span-8 flex flex-col">
+            <div class="panel-head">
+              <div><p class="panel-title">Live orders, group-buys &amp; AI bookings</p><p class="panel-sub">Everything placed in the storefront or kiosk lands here instantly</p></div>
+              <span class="live-pill"><span class="live-dot"></span>Live</span>
+            </div>
+            <div class="feed-tabs mt-4" id="feed-tabs" role="tablist" aria-label="Feed filter"></div>
+            <div id="feed-list" class="feed-list mt-3" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="mt-6 grid xl:grid-cols-12 gap-6">
+          <div class="card p-6 xl:col-span-8">
+            <div class="panel-head"><div><p class="panel-title">Maternity &amp; Nursery Ward</p><p class="panel-sub">Pregnant and nursing females · advance each stage as the vet signs off</p></div><i data-lucide="baby" class="panel-icon"></i></div>
+            <div id="maternity-list" class="mt-4 divide-y divide-ivory-300"></div>
+          </div>
+          <div class="card p-6 xl:col-span-4">
+            <div class="panel-head"><div><p class="panel-title">Digital Animal Passports</p><p class="panel-sub">Tap any tag to open its QR passport</p></div><i data-lucide="qr-code" class="panel-icon"></i></div>
+            <div id="registry" class="mt-4 space-y-4"></div>
+          </div>
+        </div>
+
+        <div class="mt-6 grid xl:grid-cols-12 gap-6">
+          <div class="card p-6 xl:col-span-6">
+            <div class="panel-head"><div><p class="panel-title">Back-office roles &amp; permissions</p><p class="panel-sub">Least-privilege access for every desk</p></div><i data-lucide="user-cog" class="panel-icon"></i></div>
+            <div class="overflow-x-auto mt-4"><table class="perm-table" id="perm-table"></table></div>
+          </div>
+          <div class="card p-6 xl:col-span-6">
+            <div class="panel-head"><div><p class="panel-title">Agro-stock accountability</p><p class="panel-sub">Every retail sale and restock feeds executive reporting</p></div><i data-lucide="boxes" class="panel-icon"></i></div>
+            <div id="stock-list" class="mt-4 grid sm:grid-cols-2 gap-3"></div>
+            <p class="text-[11px] uppercase tracking-[0.18em] text-ink-500 mt-6 mb-2">Stock movement log</p>
+            <div id="movement-log" class="movement-log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================================================================ FOOTER -->
+  <footer class="bg-forest-950 text-ivory/70">
+    <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-10 grid md:grid-cols-3 gap-8 items-center">
+      <div class="flex items-center gap-3">
+        <svg viewBox="0 0 40 40" class="w-9 h-9"><g fill="none" stroke="#C89B3C" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="20" r="18.6" stroke-opacity=".5"/><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g></svg>
+        <div>
+          <p class="text-ivory font-display tracking-[0.28em]">SUPREMA</p>
+          <p class="text-xs mt-1">Livestock &amp; Genetics · Lagos, Nigeria</p>
+        </div>
+      </div>
+      <div class="md:text-center">
+        <div id="api-status" class="api-status" role="status" aria-live="polite"><span class="api-dot"></span><span class="api-text">Connecting…</span></div>
+        <p class="text-xs mt-2 text-ivory/45" id="api-detail"></p>
+      </div>
+      <div class="md:text-right text-xs space-y-1">
+        <p>© <span id="year">2026</span> Suprema Livestock &amp; Genetics. All prices fixed &amp; VAT-inclusive.</p>
+        <p><button type="button" class="link-quiet" data-action="open-credits">Photo credits &amp; licences</button></p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ================================================================ OVERLAYS -->
+  <div id="modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel" id="modal-panel">
+      <button type="button" class="modal-close" data-close-modal aria-label="Close"><i data-lucide="x"></i></button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="drawer" class="drawer" hidden role="dialog" aria-modal="true" aria-label="Digital animal passport">
+    <div class="drawer-backdrop" data-close-drawer></div>
+    <aside class="drawer-panel" id="drawer-panel">
+      <button type="button" class="modal-close" data-close-drawer aria-label="Close passport"><i data-lucide="x"></i></button>
+      <div id="drawer-body"></div>
+    </aside>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- Fail-safe: never leave the splash up, even if a script fails to load. -->
+  <script>
+    setTimeout(function () {
+      var s = document.getElementById('splash');
+      if (s && !s.classList.contains('is-done')) { s.classList.add('is-done'); document.body.classList.remove('is-loading'); }
+    }, 6000);
+  </script>
+  <script src="seed_data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

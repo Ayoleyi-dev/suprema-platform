@@ -19,3 +19,6 @@ Thumbs.db
 *.zip
 *Transcript*.txt
 *Strategy*.txt
+
+# Raw source videos (spin frames and the web tour clip are generated from these)
+raw_vids/

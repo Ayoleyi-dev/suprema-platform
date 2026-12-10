@@ -1,1 +1,68 @@
-{}
+{
+  "SUP-014": {
+    "arc": 360,
+    "badge": "Interactive 360\u00b0 Preview",
+    "captured": "2026-12-10",
+    "direction": 1,
+    "fit": "contain",
+    "frames": 36,
+    "front_frame": 0,
+    "keyframes": [
+      [
+        0.0,
+        0
+      ],
+      [
+        90.0,
+        12
+      ],
+      [
+        180.0,
+        27
+      ],
+      [
+        270.0,
+        33
+      ]
+    ],
+    "label": "Interactive 360\u00b0 Preview \u00b7 Drag to inspect (Suprema films each real animal in 20s on-site)",
+    "pad": 2,
+    "path": "assets/img/spin/SUP-014/",
+    "source": "gemini_generated_video_132db7ab.mp4"
+  },
+  "SUP-029": {
+    "arc": 240,
+    "badge": "Interactive 360\u00b0 Preview",
+    "captured": "2026-12-10",
+    "direction": -1,
+    "fit": "contain",
+    "frames": 30,
+    "front_frame": 12,
+    "keyframes": [
+      [
+        -135.0,
+        29
+      ],
+      [
+        -90.0,
+        24
+      ],
+      [
+        -45.0,
+        18
+      ],
+      [
+        0.0,
+        12
+      ],
+      [
+        45.0,
+        0
+      ]
+    ],
+    "label": "Interactive 360\u00b0 Preview \u00b7 Drag to inspect (Suprema films each real animal in 20s on-site)",
+    "pad": 2,
+    "path": "assets/img/spin/SUP-029/",
+    "source": "gemini_generated_video_8dac639f.mp4"
+  }
+}

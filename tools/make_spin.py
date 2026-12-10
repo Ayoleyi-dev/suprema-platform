@@ -2,7 +2,12 @@
 
     python tools/make_spin.py SUP-014 C:/path/to/walkaround.mp4
     python tools/make_spin.py SUP-014 walkaround.mp4 --frames 48 --front-frame 3 --reverse
+    python tools/make_spin.py SUP-029 partial.mp4 --frames 30 --front-frame 12 --arc 240 --reverse
     python tools/make_spin.py SUP-014 --remove
+
+A clip that covers less than a full lap (--arc 240) sweeps back and forth instead of jumping
+from the last frame to the first. Portrait clips are shown whole (letterboxed on the dark
+studio background) so horns and hooves are never cropped; --fit overrides that.
 
 Once an animal has a frame set, its "360° View" tab shows the real footage (drag to
 scrub through the photos) instead of the illustrative 3D digital twin.
@@ -56,6 +61,22 @@ def video_duration(video: Path) -> float:
     return 0.0
 
 
+def video_size(video: Path) -> tuple[int, int]:
+    """Displayed width and height (honours a rotation tag, as phones record portrait that way)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+                          "-of", "json", str(video)], capture_output=True, text=True).stdout
+    try:
+        stream = json.loads(out)["streams"][0]
+    except (ValueError, KeyError, IndexError):
+        return (0, 0)
+    w, h = int(stream.get("width", 0)), int(stream.get("height", 0))
+    rot = abs(int(float(stream.get("tags", {}).get("rotate", 0) or 0)))
+    for side in stream.get("side_data_list", []):
+        rot = abs(int(float(side.get("rotation", rot) or rot)))
+    return (h, w) if rot % 180 == 90 else (w, h)
+
+
 def web_path(out_dir: Path) -> str:
     """URL of the frame folder relative to public/, as the web app requests it."""
     try:
@@ -71,7 +92,17 @@ def main() -> int:
     parser.add_argument("--frames", type=int, default=36, help="frames in the spin (default 36 = every 10°)")
     parser.add_argument("--front-frame", type=int, default=0, help="frame index that shows the animal's face")
     parser.add_argument("--reverse", action="store_true", help="use if the lap was filmed clockwise and the spin feels backwards")
-    parser.add_argument("--width", type=int, default=960, help="output frame width in px (default 960)")
+    parser.add_argument("--start", type=float, default=0.0, help="seconds to skip at the start of the clip")
+    parser.add_argument("--end", type=float, default=0.0, help="stop at this second (e.g. where the lap closes); 0 = clip end")
+    parser.add_argument("--arc", type=int, default=360, help="degrees the camera travels around the animal (default 360)")
+    parser.add_argument("--keyframes", default="",
+                        help="angle:frame pairs where the camera turns unevenly, e.g. 90:12,180:27,270:33 "
+                             "(0 = face, 90 = animal's right side, -90 or 270 = left side)")
+    parser.add_argument("--fit", choices=["auto", "cover", "contain"], default="auto",
+                        help="how frames fill the viewer; auto = contain for portrait clips, cover otherwise")
+    parser.add_argument("--badge", default="", help="badge text shown on the viewer (default: Real 360° walk-around)")
+    parser.add_argument("--label", default="", help="caption under the viewer (default: actual-footage note)")
+    parser.add_argument("--width", type=int, default=960, help="longest side of each frame in px (default 960)")
     parser.add_argument("--dest", type=Path, default=SPIN_DIR, help="spin folder (default public/assets/img/spin)")
     parser.add_argument("--remove", action="store_true", help="remove this animal's frame set")
     args = parser.parse_args()
@@ -96,6 +127,8 @@ def main() -> int:
         parser.error(f"video not found: {video}")
     if not (12 <= args.frames <= 120):
         parser.error("--frames must be between 12 and 120")
+    if not (90 <= args.arc <= 360):
+        parser.error("--arc must be between 90 and 360 degrees")
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             print(f"{tool} was not found on PATH. Install FFmpeg first (winget install Gyan.FFmpeg).", file=sys.stderr)
@@ -105,7 +138,14 @@ def main() -> int:
     if duration <= 0:
         print("Could not read the video's duration. Re-export it as MP4 and try again.", file=sys.stderr)
         return 1
+    end = min(args.end, duration) if args.end > 0 else duration
+    if not 0 <= args.start < end:
+        parser.error("--start must be before --end and inside the clip")
+    duration = end - args.start
     fps = args.frames / duration
+    portrait = video_size(video)[1] > video_size(video)[0]
+    fit = args.fit if args.fit != "auto" else ("contain" if portrait else "cover")
+    scale = f"scale=-2:{args.width}" if portrait else f"scale={args.width}:-2"
 
     # Extract into a temporary folder; an existing frame set is only replaced on success.
     tmp_dir = out_dir.with_name(f".{animal_id}.tmp")
@@ -114,8 +154,8 @@ def main() -> int:
     tmp_dir.mkdir(parents=True)
     try:
         subprocess.run([
-            "ffmpeg", "-v", "error", "-y", "-i", str(video),
-            "-vf", f"fps={fps:.6f},scale={args.width}:-2",
+            "ffmpeg", "-v", "error", "-y", "-ss", f"{args.start:.3f}", "-t", f"{duration:.3f}", "-i", str(video),
+            "-vf", f"fps={fps:.6f},{scale}",
             "-frames:v", str(args.frames), "-start_number", "0", "-q:v", "4",
             str(tmp_dir / "frame_%02d.jpg"),
         ], check=True)
@@ -140,9 +180,22 @@ def main() -> int:
         "pad": 2,
         "front_frame": args.front_frame % len(produced),
         "direction": -1 if args.reverse else 1,
+        "arc": args.arc,
+        "fit": fit,
         "captured": date.today().isoformat(),
         "source": video.name,
     }
+    if args.keyframes:
+        try:
+            pairs = [tuple(float(x) for x in kv.split(":")) for kv in args.keyframes.split(",") if kv.strip()]
+        except ValueError:
+            parser.error("--keyframes must look like 90:12,180:27")
+        frames_kf = {0.0: index[animal_id]["front_frame"], **{deg: frame for deg, frame in pairs}}
+        index[animal_id]["keyframes"] = [[deg, int(frame)] for deg, frame in sorted(frames_kf.items())]
+    if args.badge:
+        index[animal_id]["badge"] = args.badge
+    if args.label:
+        index[animal_id]["label"] = args.label
     save_index(index_path, index)
     size_mb = sum(p.stat().st_size for p in produced) / 1e6
     print(f"{animal_id}: {len(produced)} frames ({size_mb:.1f} MB) in {out_dir}")

@@ -1,0 +1,255 @@
+/* ==========================================================================
+   Suprema photo lightbox: every customer-facing photo can be opened full screen.
+
+   - Any <img> rendered by app.js's img() helper (it carries data-fallback) is picked up
+     automatically, including content rendered later (MutationObserver). Opt a custom
+     photo in with data-lb, or out with data-lb-skip.
+   - A photo that is not inside a clickable control opens on tap. A photo inside a card
+     or tile that already does something (open the animal, select it for Share-a-Ram)
+     gets an expand button, so the card keeps working. The small Share-a-Ram picker
+     thumbnails expand on tap; the rest of the tile still selects the animal.
+   - Animal photos open as a set (full profile + face & horns) with prev/next and swipe.
+   - Tap or double-click the big photo to zoom 2x at that point; Esc, the ✕ or a tap on
+     the dark backdrop closes it. Decorative backdrops and the live cam are excluded.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  const EXCLUDE = '.hero-img, .cam-img, .spin-frame, .spin-viewer img, .kiosk-top img, #splash img, .lb img, [data-lb-skip], img[aria-hidden="true"]';
+  const INTERACTIVE = 'button, a[href], [role="button"], [role="radio"], [data-action], label, summary';
+  const TAP_THUMBS = '.gb-thumb';           // small picker thumbnails: tapping the photo expands it
+  const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  const ARROW = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+  const css = `
+  .lb-host { cursor: zoom-in; }
+  .lb-tap { cursor: zoom-in; }
+  .lb-expand { position: absolute; z-index: 4; width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center;
+    background: rgba(7,25,15,.74); color: #F9F8F4; border: 1px solid rgba(200,155,60,.6); backdrop-filter: blur(6px);
+    box-shadow: 0 6px 16px -8px rgba(0,0,0,.6); cursor: zoom-in; transition: background .2s, color .2s, transform .2s; }
+  .lb-expand svg { width: 16px; height: 16px; }
+  .lb-expand:hover, .lb-expand:focus-visible { background: #C89B3C; color: #0D2B1D; transform: scale(1.06); outline: none; }
+  .lb-pos-tr { top: 10px; right: 10px; }
+  .lb-pos-tl { top: 12px; left: 12px; }
+  .lb-pos-mr { top: 50%; right: 10px; transform: translateY(-50%); }
+  .lb-pos-mr:hover, .lb-pos-mr:focus-visible { transform: translateY(-50%) scale(1.06); }
+  .lb-pos-br { right: 6px; bottom: 6px; }
+  .lb-pos-sm { width: 22px; height: 22px; right: 3px; bottom: 3px; border-width: 1px; }
+  .lb-pos-sm svg { width: 11px; height: 11px; }
+  body.lb-open { overflow: hidden; }
+  .lb { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 56px 12px 20px; animation: lbFade .25s ease; }
+  .lb[hidden] { display: none !important; }
+  .lb-backdrop { position: absolute; inset: 0; background: rgba(4,14,9,.92); backdrop-filter: blur(4px); }
+  .lb-figure { position: relative; margin: 0; max-width: min(1200px, 100%); width: 100%; display: flex; flex-direction: column; align-items: center; min-height: 0; }
+  .lb-stage { position: relative; max-width: 100%; overflow: hidden; border-radius: 16px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9); background: #0D2B1D; touch-action: pan-y pinch-zoom; }
+  .lb-img { display: block; max-width: 100%; max-height: calc(100dvh - 150px); width: auto; height: auto; object-fit: contain; cursor: zoom-in;
+    transition: transform .3s cubic-bezier(.22,.8,.24,1); user-select: none; -webkit-user-drag: none; }
+  .lb-img.is-zoomed { transform: scale(2.2); cursor: zoom-out; }
+  .lb-cap { margin-top: 12px; max-width: 100%; text-align: center; color: #F9F8F4; font-size: 14px; font-weight: 600; line-height: 1.4; padding: 0 8px; overflow-wrap: anywhere; }
+  .lb-cap small { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #E4CB93; }
+  .lb-btn { position: absolute; z-index: 2; width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; color: #F9F8F4;
+    background: rgba(249,248,244,.1); border: 1px solid rgba(249,248,244,.25); cursor: pointer; transition: background .2s, color .2s; }
+  .lb-btn svg { width: 20px; height: 20px; }
+  .lb-btn:hover, .lb-btn:focus-visible { background: #C89B3C; color: #0D2B1D; border-color: #C89B3C; outline: none; }
+  .lb-close { top: 10px; right: 10px; }
+  .lb-prev { left: 10px; top: 50%; transform: translateY(-50%); }
+  .lb-next { right: 10px; top: 50%; transform: translateY(-50%); }
+  .lb-count { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 2; color: rgba(249,248,244,.75); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+  @media (max-width: 640px) { .lb { padding: 56px 6px 16px; } .lb-prev, .lb-next { top: auto; bottom: 14px; transform: none; } .lb-prev { left: 14px; } .lb-next { right: 14px; }
+    .lb-figure { padding-bottom: 54px; } .lb-img { max-height: calc(100dvh - 200px); } }
+  @keyframes lbFade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .lb, .lb-img { animation: none !important; transition: none !important; } }`;
+
+  /* ---------------------------------------------------------------- setup */
+  const style = document.createElement('style');
+  style.id = 'lb-style';
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  const box = document.createElement('div');
+  box.className = 'lb';
+  box.hidden = true;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'Photo viewer');
+  box.innerHTML = `<div class="lb-backdrop" data-lb-close></div>
+    <span class="lb-count" aria-live="polite"></span>
+    <button type="button" class="lb-btn lb-close" data-lb-close aria-label="Close photo">${X}</button>
+    <button type="button" class="lb-btn lb-prev" aria-label="Previous photo">${ARROW('M15 5l-7 7 7 7')}</button>
+    <button type="button" class="lb-btn lb-next" aria-label="Next photo">${ARROW('M9 5l7 7-7 7')}</button>
+    <figure class="lb-figure"><div class="lb-stage"><img class="lb-img" alt=""></div><figcaption class="lb-cap"></figcaption></figure>`;
+  document.body.appendChild(box);
+  const bigImg = box.querySelector('.lb-img');
+  const cap = box.querySelector('.lb-cap');
+  const count = box.querySelector('.lb-count');
+  const prevBtn = box.querySelector('.lb-prev');
+  const nextBtn = box.querySelector('.lb-next');
+  const st = { items: [], index: 0, lastFocus: null };
+
+  /* -------------------------------------------------------------- helpers */
+  const isPhoto = (img) => img && img.tagName === 'IMG' && !img.matches(EXCLUDE) && (img.hasAttribute('data-fallback') || img.hasAttribute('data-lb') || img.closest('[data-lb]'));
+  const srcOf = (img) => img.getAttribute('src') || img.currentSrc || img.src;
+  const labelOf = (img) => img.getAttribute('alt') || img.dataset.label || 'Suprema photo';
+
+  function animals() {
+    const app = window.SupremaApp && window.SupremaApp.state && window.SupremaApp.state.data;
+    return (app && app.animals) || (window.SUPREMA_SEED && window.SUPREMA_SEED.animals) || [];
+  }
+
+  /* An animal photo opens with its sibling view (profile <-> face & horns). */
+  function groupFor(img) {
+    const src = srcOf(img);
+    const own = { src, caption: labelOf(img), sub: img.dataset.label && img.dataset.label !== labelOf(img) ? img.dataset.label : '' };
+    const a = animals().find((x) => x.images && (x.images.profile === src || x.images.face === src));
+    if (!a) return { items: [own], index: 0 };
+    const items = [];
+    if (a.images.profile) items.push({ src: a.images.profile, caption: `${a.name} · full profile`, sub: `${a.id} · ${a.breed} · ${a.weight_kg}kg` });
+    if (a.images.face) items.push({ src: a.images.face, caption: `${a.name} · face & horns`, sub: `${a.id} · ${a.breed} · ${a.weight_kg}kg` });
+    return { items, index: Math.max(0, items.findIndex((i) => i.src === src)) };
+  }
+
+  function positionClass(host) {
+    if (host.matches('.gb-thumb, .w-32, .gb-sum-media')) return host.matches('.gb-thumb') ? 'lb-pos-sm' : 'lb-pos-br';
+    if (host.matches('.animal-media')) return 'lb-pos-mr';
+    if (host.matches('.gallery-main')) return 'lb-pos-tl';
+    return 'lb-pos-tr';
+  }
+
+  function decorate(img) {
+    if (!isPhoto(img) || img.dataset.lbDone) return;
+    const host = img.parentElement;
+    if (!host) return;
+    img.dataset.lbDone = '1';
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const interactive = img.closest(INTERACTIVE);
+    const tapThumb = img.closest(TAP_THUMBS);
+    if (!interactive || tapThumb) img.classList.add('lb-tap');
+    if (host.querySelector(':scope > .lb-expand')) return;
+    const btn = document.createElement('span');
+    btn.className = 'lb-expand ' + positionClass(host);
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('tabindex', '0');
+    btn.setAttribute('aria-label', 'Expand photo: ' + labelOf(img));
+    btn.innerHTML = ICON;
+    host.appendChild(btn);
+  }
+
+  function scan(root) {
+    if (!root || root.nodeType !== 1) return;
+    if (root.tagName === 'IMG') decorate(root);
+    else root.querySelectorAll('img').forEach(decorate);
+  }
+
+  /* --------------------------------------------------------------- viewer */
+  function show(i) {
+    st.index = (i + st.items.length) % st.items.length;
+    const item = st.items[st.index];
+    bigImg.classList.remove('is-zoomed');
+    bigImg.src = item.src;
+    bigImg.alt = item.caption;
+    cap.innerHTML = '';
+    cap.append(document.createTextNode(item.caption));
+    if (item.sub) { const s = document.createElement('small'); s.textContent = item.sub; cap.appendChild(s); }
+    const many = st.items.length > 1;
+    prevBtn.hidden = nextBtn.hidden = !many;
+    count.textContent = many ? `${st.index + 1} / ${st.items.length}` : '';
+  }
+
+  function open(img) {
+    const g = groupFor(img);
+    st.items = g.items;
+    st.lastFocus = document.activeElement;
+    box.hidden = false;
+    document.body.classList.add('lb-open');
+    show(g.index);
+    box.querySelector('.lb-close').focus({ preventScroll: true });
+  }
+
+  function close() {
+    if (box.hidden) return;
+    box.hidden = true;
+    bigImg.classList.remove('is-zoomed');
+    bigImg.removeAttribute('src');
+    document.body.classList.remove('lb-open');
+    if (st.lastFocus && document.contains(st.lastFocus)) st.lastFocus.focus({ preventScroll: true });
+  }
+
+  function hostImg(el) {
+    const host = el.closest('.lb-expand')?.parentElement;
+    return host ? Array.from(host.children).find((c) => c.tagName === 'IMG' && isPhoto(c)) : null;
+  }
+
+  /* -------------------------------------------------------------- events
+     Capture phase on window, so a tap on an expand button or a tap-to-expand photo never
+     also triggers the card or tile it sits in, and Esc closes only the photo, not the
+     modal underneath. */
+  window.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    if (!box.hidden && box.contains(t)) {
+      if (t.closest('[data-lb-close]')) { e.stopPropagation(); close(); return; }
+      if (t.closest('.lb-prev')) { e.stopPropagation(); show(st.index - 1); return; }
+      if (t.closest('.lb-next')) { e.stopPropagation(); show(st.index + 1); return; }
+      if (t === bigImg) {
+        e.stopPropagation();
+        const r = bigImg.getBoundingClientRect();
+        bigImg.style.transformOrigin = `${((e.clientX - r.left) / r.width * 100).toFixed(1)}% ${((e.clientY - r.top) / r.height * 100).toFixed(1)}%`;
+        bigImg.classList.toggle('is-zoomed');
+      }
+      return;
+    }
+    const expand = t.closest('.lb-expand');
+    if (expand) {
+      e.preventDefault(); e.stopPropagation();
+      const img = hostImg(expand);
+      if (img) open(img); else expand.remove();
+      return;
+    }
+    if (t.tagName === 'IMG' && t.classList.contains('lb-tap') && isPhoto(t)) {
+      e.preventDefault(); e.stopPropagation();
+      open(t);
+    }
+  }, true);
+
+  window.addEventListener('keydown', (e) => {
+    if (!box.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'ArrowLeft' && st.items.length > 1) { e.preventDefault(); e.stopPropagation(); show(st.index - 1); return; }
+      if (e.key === 'ArrowRight' && st.items.length > 1) { e.preventDefault(); e.stopPropagation(); show(st.index + 1); return; }
+      if (e.key === 'Tab') {
+        const f = Array.from(box.querySelectorAll('button')).filter((b) => !b.hidden);
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault();
+        f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+      return;
+    }
+    const expand = e.target instanceof Element && e.target.closest('.lb-expand');
+    if (expand && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); e.stopPropagation();
+      const img = hostImg(expand);
+      if (img) open(img);
+    }
+  }, true);
+
+  // Swipe between the photos of a set on touch screens.
+  let touchX = null;
+  box.addEventListener('touchstart', (e) => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    if (touchX === null || st.items.length < 2 || bigImg.classList.contains('is-zoomed')) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) show(st.index + (dx < 0 ? 1 : -1));
+    touchX = null;
+  }, { passive: true });
+
+  window.addEventListener('hashchange', close);
+
+  scan(document.body);
+  new MutationObserver((records) => {
+    records.forEach((r) => r.addedNodes.forEach(scan));
+  }).observe(document.body, { childList: true, subtree: true });
+
+  window.SupremaLightbox = { open, close, scan };
+})();

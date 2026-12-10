@@ -1,12 +1,12 @@
-# Suprema Livestock & Genetics: Interactive Platform
+# Suprema · Genetics • Livestock • Sports: Interactive Platform
 
-A web platform and local backend for **Suprema Livestock & Genetics** (Lagos, Nigeria), with three experiences in one app:
+A web platform and local backend for **Suprema Livestock & Genetics** and its sister arm **Suprema Sports & Arena** (Lagos, Nigeria), with three experiences in one app:
 
 | Mode | Who it's for | What it does |
 |---|---|---|
-| **Customer Storefront** | Buyers, diaspora owners, breeders | Showroom + smart checkout, Share-a-Ram group-buy, Agro-Store (retail / B2B), Elite Genetics & AI stud registry, Champion Cam owner portal |
-| **Reception Kiosk** | Walk-in customers at the front desk | Oversized tablet catalogue, 30-second reserve, cashier code + QR, auto-reset |
-| **Suprema Command** | Founder, managers, back office | KPIs, herd doughnut, live order/split/AI feed with status toggles, maternity ward, QR passports, staff permissions, agro-stock accountability |
+| **Customer Storefront** | Buyers, diaspora owners, breeders, fight teams | Showroom with Buy now or **Reserve & Hold (up to 50 days)**, Share-a-Ram (2-step wizard on phones, optional account, remarks), **Buy & Raise** subscriptions (6–24 months), Agro-Store with Retail / Wholesale / Bulk pricing and pro equipment, Genetics & AI, **Ram Fighting & Sports** (fight slots, challenges, visiting-team hospitality, gym + live cam), About & social |
+| **Reception Kiosk** | Walk-in customers at the front desk | Oversized tablet catalogue, Buy now or Reserve & Hold with a 1–50 day deadline slider, Buy & Raise intake, cashier code + QR, auto-reset |
+| **Suprema Command** | Owner, managers, staff | One-click **View as** Owner / Manager / Supervisor / Receptionist / Geneticist / Farm Worker, each with its own panels and KPIs; live feed with status toggles; staff reports routed up the chain with Mark Reviewed; **CRM & Loyalty** (VIP Gold / Loyal Silver tiers, seasonal gift campaigns) |
 
 Prices switch live between **NGN (₦)**, **GBP (£ = ₦2,050)** and **USD ($ = ₦1,620)**.
 
@@ -52,18 +52,17 @@ On load, `public/app.js` pings `/api/health`:
 
 ---
 
-## Suggested 6-minute demo run-of-show
+## Suggested 8-minute demo run-of-show
 
-1. **Showroom:** filter to *Event Ready* and *70kg+*, then open **SUP-014 Balami Prime Ram**. Switch the photos *Full Profile → Face & Horns → Scale Proof* (the digital scale counts up to 78.0 kg). Choose *Slaughtered, Cleaned & Hygienically Packaged*, pick a 2-hour window, use **Demo autofill** and **Confirm Order** to get a printable receipt with a QR code.
-2. Click **See it in Suprema Command**. Revenue has jumped and the order is at the top of the live feed. Toggle it *Pending → Dispatched*.
-3. **Currency:** switch to **GBP**. Every price in the app converts, which matters for diaspora buyers.
-4. **Share-a-Ram:** pick an animal and 6 shares, then click **Fill sample Lagos group** and **Create Shareable WhatsApp Split**. Show the WhatsApp invite preview and copy the `suprema.ng/split/…` link.
-5. **Agro-Store:** show the Salt Lick story (imported ₦40,000 vs Suprema ₦10,000, save 75%). Toggle **B2B Farm Wholesale** and request a monthly auto-restock.
-6. **Genetics & AI:** show the biosecurity banner, then **Book In-House Vet AI Session**. The straw count drops live.
-7. **Champion Cam:** show Chief Adewale's live treadmill feed, then **Switch to Bay 2**, then the weight, stamina and salt-lick charts.
-8. **Reception Kiosk:** tap an animal, reserve with big tiles, and show the cashier code. With `-Lan`, do this on a phone and watch it land in Suprema Command.
-9. **Command:** click any tag (e.g. **SUP-F112**) to open the **QR Digital Passport**, **Advance Stage** a pregnant ewe, and press **-1 Sale** / **+10 Restock** on the salt lick to show the stock log.
-10. Before handing over: **Reset Demo Data** (click twice) restores the baseline.
+1. **Showroom:** read the plain-English hero and *The Suprema Difference* table. Open **SUP-014**, flip *Full Profile → Face & Horns → Scale Proof*, then **360° View** (real footage preview). Choose **Reserve & Hold**, tap *Christmas eve*, **Demo autofill**, and confirm: the receipt shows the 20% lock and the balance due on the day.
+2. **Share-a-Ram** on a phone: Step 1 animal + 6 shares + organiser (**Demo autofill organiser** ticks *Save my details*), **Next**, Step 2 shows the animal's photo; **Fill sample Lagos group** (with remarks) and **Create Shareable WhatsApp Split**.
+3. **Buy & Raise:** pick *Young Exotic Goat*, *18 months*, *Champion Care*; the ready date and projected weight update live. **Demo autofill** and start the plan.
+4. **Agro-Store:** watch the ₦40,000 bar get slashed and ₦10,000 lock in with *SAVE ₦30,000 (75% CHEAPER)*. Switch **Retail → Wholesale → Bulk**, drag the **Buy More, Save More** slider, and show the four pro equipment items. Switch to **GBP**: every price converts and totals still add up.
+5. **Ram Fighting & Sports** (sister arm): check heavyweight slots (1 left), enter a ram, then try again to show *class full*; **Issue a Challenge** to *Dahomey Thunder*; book a Ghana/Togo team's stabling; **Gym & Live Cam** → **Book Gym & Fitness Session**.
+6. **Reception Kiosk:** tap an animal → **Reserve & Hold**, drag the slider to 30 days → cashier code. Tap **Buy & Raise** for a front-desk intake.
+7. **Suprema Command:** everything above is in the Owner feed. Click through **View as** roles: Receptionist (lookup "Dantata"), Farm Worker (tick *Pen A* salt lick: stock drops; **Draft from today's activity** → **Submit Report**), Supervisor (the report is in the inbox → **Mark Reviewed**).
+8. **CRM & Loyalty** (Owner/Manager): top spenders, tier filters, **Send Seasonal Gift / Promo Offer** by WhatsApp or Email.
+9. Before handing over: **Reset Demo Data** (click twice) restores the baseline.
 
 ---
 
@@ -72,13 +71,16 @@ On load, `public/app.js` pings `/api/health`:
 ```
 backend/
   main.py          FastAPI app: REST API under /api/* + serves ../public on the same origin
-  database.py      sqlite3 access layer (schema, transactions, JSON detail columns)
+  rules.py         pure business rules (volume pricing, holds, Buy & Raise, sports, CRM), mirrored by Rules in app.js
+  database.py      sqlite3 access layer (schema, migrations, transactions, JSON detail columns)
   seed.py          builds suprema.db from public/seed_data.js  (python seed.py [--if-empty])
+  tests/test_api.py  end-to-end API tests on a throwaway database
   requirements.txt fastapi, uvicorn
 public/
   index.html       app shell (header, mode switcher, all sections, overlays)
   styles.css       brand components, motion, camera simulation, print styles
   app.js           data layer (live API ⇄ localStorage engine) + all views
+  lightbox.js      full-screen photo viewer for every customer-facing photo
   seed_data.js     canonical dataset (animals, agro SKUs, studs, maternity, staff, history)
   assets/img/      breed photography (see credits below)
   vendor/          pinned Tailwind, Lucide, Chart.js, qrcode-generator, fonts
@@ -99,15 +101,25 @@ start.ps1 / start.cmd   one-command launcher
 | PATCH | `/api/group-buys/{id}` | Split status |
 | GET / POST | `/api/ai-bookings` | AI sessions (deduct banked straws) and waitlist sign-ups |
 | PATCH | `/api/ai-bookings/{id}` | `Pending → Confirmed → Completed` |
-| GET / POST | `/api/wholesale` | B2B auto-restock requests with tiered carton pricing |
+| GET / POST | `/api/wholesale` | Wholesale / bulk requests (One-off, Weekly, Bi-weekly, Monthly) at 12% (10+) / 20% (50+) off |
 | PATCH | `/api/wholesale/{id}` | `Pending → Contacted → Active` |
 | PATCH | `/api/maternity/{id}` | Advance a female to the next ward stage |
 | PATCH | `/api/agro-stock/{id}` | `{ "delta": -1 \| 10, "reason": "…" }` stock movement with audit log |
+| GET / POST / PATCH | `/api/raise-plans` | Buy & Raise plans: starter + 6/12/18/24 months + care plan; server computes ready date, projected weight and costs |
+| GET / POST / PATCH | `/api/sport-bookings` | Fight entries (weight class + live slot limits, 409 when full), spectator seats, gym sessions |
+| GET / POST / PATCH | `/api/challenges` | Challenges against ranked contenders (must be in the same weight class) |
+| GET / POST / PATCH | `/api/hospitality` | Visiting-team stabling, feeding, vet checks, gym access and handler rooms (quote per ram/handler per night) |
+| GET / POST | `/api/reports` | Staff work summaries, auto-routed up the chain; `?role=` returns that role's inbox |
+| PATCH | `/api/reports/{id}` | `{ "reviewed": true, "reviewer": "supervisor" }` (403 unless the reviewer is above the author) |
+| GET | `/api/crm` | Customers merged by phone across every touchpoint, with loyalty tiers and campaign log |
+| POST | `/api/crm/campaign` | Seasonal gift / promo offer by WhatsApp or Email to VIP Gold, all customers or Buy & Raise subscribers |
 | POST | `/api/reset` | Restore the seeded dataset (Reset Demo Data button) |
 
 Interactive docs: **http://localhost:8000/docs**.
 
-Business rules enforced server-side (and mirrored in static mode): one reservation per animal (409 on a double-booking), stock can't go negative, AI sessions can't exceed banked straws, delivery dates can't be in the past, valid delivery windows and Lagos zones, and delivery fees and the ₦15,000 processing fee are computed by the server.
+Business rules enforced server-side (and mirrored in static mode): one reservation per animal (409 on a double-booking), stock can't go negative, AI sessions can't exceed banked straws, delivery dates can't be in the past, valid delivery windows and Lagos zones, and delivery fees and the ₦15,000 processing fee are computed by the server. Also: Reserve & Hold deadlines of 1–50 days with a 20% lock (rounded up to ₦1,000), automatic volume discounts (5–9: 5%, 10–49: 12%, 50+: 20%), fight-class capacity and seat limits, and loyalty tiers (VIP Gold ₦500k+, Loyal Silver ₦200k+).
+
+A database created by an older dataset version (`meta.seed_version`) is rebuilt automatically when the server starts, so an old `suprema.db` never serves half-upgraded data.
 
 ### Manual commands
 
@@ -115,6 +127,8 @@ Business rules enforced server-side (and mirrored in static mode): one reservati
 cd backend
 .\.venv\Scripts\python.exe seed.py          # rebuild suprema.db
 .\.venv\Scripts\python.exe main.py --port 8000 [--host 0.0.0.0]
+cd ..
+backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v   # API test suite (own server + temp DB)
 ```
 
 ---
@@ -128,6 +142,26 @@ backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 walkaround.mp4
 ```
 
 That animal's tab then shows "Real 360° walk-around" (`public/assets/img/spin/index.json` lists animals with footage).
+
+Options for imperfect clips:
+
+| Option | Use it when |
+|---|---|
+| `--start 0.5 --end 7.5` | The camera pauses before or after the lap; only the lap is used |
+| `--arc 240` | The clip covers less than a full circle; the view sweeps back and forth instead of jumping |
+| `--keyframes "90:12,180:27,270:33"` | The camera circled unevenly; pins the Front / Right / Rear / Left stops to the right frames |
+| `--reverse` | The camera moved from the animal's right side towards its left |
+| `--fit contain` | Show frames whole on the dark studio background (automatic for portrait clips) |
+| `--badge`, `--label` | Custom wording on the viewer |
+
+`SUP-014` and `SUP-029` currently use AI-generated preview clips (labelled "Interactive 360° Preview"). Their source videos live in the git-ignored `raw_vids/` folder:
+
+```powershell
+backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 raw_vids\gemini_generated_video_132db7ab.mp4 --frames 36 --front-frame 0 --end 7.5 --fit contain --keyframes "90:12,180:27,270:33" --badge "Interactive 360° Preview" --label "Interactive 360° Preview · Drag to inspect (Suprema films each real animal in 20s on-site)"
+backend\.venv\Scripts\python.exe tools\make_spin.py SUP-029 raw_vids\gemini_generated_video_8dac639f.mp4 --frames 30 --front-frame 12 --arc 240 --reverse --keyframes="45:0,-45:18,-90:24,-135:29" --badge "Interactive 360° Preview" --label "Interactive 360° Preview · Drag to inspect (Suprema films each real animal in 20s on-site)"
+```
+
+The About section's "Tour our clean indoor pens" card plays `public/assets/video/barn-tour.mp4`, a 0.9 MB web encode of a 360° camera clip (also kept in `raw_vids/`).
 
 ---
 

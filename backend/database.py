@@ -8,6 +8,7 @@ the frontend consumes, which is identical to the shape in public/seed_data.js.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -15,12 +16,18 @@ from pathlib import Path
 from typing import Any, Iterator
 
 BACKEND_DIR = Path(__file__).resolve().parent
-DB_PATH = BACKEND_DIR / "suprema.db"
+# SUPREMA_DB points the API at another database file (the test suite uses a throwaway copy).
+DB_PATH = Path(os.environ.get("SUPREMA_DB") or BACKEND_DIR / "suprema.db")
 PUBLIC_DIR = BACKEND_DIR.parent / "public"
 SEED_FILE = PUBLIC_DIR / "seed_data.js"
 
+LAGOS_TZ = timezone(timedelta(hours=1))  # West Africa Time, no daylight saving
+
 # Columns stored as JSON text and decoded on read.
-JSON_COLUMNS = {"details", "participants", "lines", "history", "permissions", "value", "wholesale"}
+JSON_COLUMNS = {"details", "participants", "lines", "history", "permissions", "value", "wholesale",
+                "services", "recipients", "recipient_names"}
+# Integer flags returned to the frontend as booleans.
+BOOL_COLUMNS = {"event_ready", "reviewed", "has_account"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -170,10 +177,143 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     stock_after INTEGER NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS raise_plans (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref                 TEXT UNIQUE,
+    starter_id          TEXT NOT NULL,
+    starter_name        TEXT NOT NULL,
+    months              INTEGER NOT NULL,
+    plan_id             TEXT NOT NULL,
+    plan_name           TEXT NOT NULL,
+    monthly_fee_ngn     INTEGER NOT NULL,
+    starter_price_ngn   INTEGER NOT NULL,
+    paid_today_ngn      INTEGER NOT NULL,
+    total_ngn           INTEGER NOT NULL,
+    start_weight_kg     REAL NOT NULL,
+    projected_weight_kg REAL NOT NULL,
+    target_date         TEXT NOT NULL,
+    customer_name       TEXT NOT NULL,
+    phone               TEXT NOT NULL,
+    email               TEXT NOT NULL DEFAULT '',
+    notes               TEXT NOT NULL DEFAULT '',
+    channel             TEXT NOT NULL DEFAULT 'Storefront',
+    status              TEXT NOT NULL DEFAULT 'Pending',
+    created_at          TEXT NOT NULL,
+    updated_at          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sport_bookings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref           TEXT UNIQUE,
+    booking_type  TEXT NOT NULL CHECK (booking_type IN ('entry', 'spectator', 'gym')),
+    event_id      TEXT NOT NULL DEFAULT '',
+    event_name    TEXT NOT NULL DEFAULT '',
+    event_date    TEXT,
+    weight_class  TEXT NOT NULL DEFAULT '',
+    ram_name      TEXT NOT NULL DEFAULT '',
+    ram_weight_kg REAL NOT NULL DEFAULT 0,
+    name          TEXT NOT NULL,
+    phone         TEXT NOT NULL,
+    seats         INTEGER NOT NULL DEFAULT 0,
+    seat_tier     TEXT NOT NULL DEFAULT '',
+    session_type  TEXT NOT NULL DEFAULT '',
+    session_date  TEXT,
+    session_slot  TEXT NOT NULL DEFAULT '',
+    amount_ngn    INTEGER NOT NULL DEFAULT 0,
+    notes         TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'Pending',
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS challenges (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref                  TEXT UNIQUE,
+    contender_id         TEXT NOT NULL,
+    contender_name       TEXT NOT NULL,
+    weight_class         TEXT NOT NULL,
+    challenger_ram       TEXT NOT NULL,
+    challenger_owner     TEXT NOT NULL,
+    challenger_weight_kg REAL NOT NULL,
+    proposed_date        TEXT NOT NULL,
+    phone                TEXT NOT NULL,
+    notes                TEXT NOT NULL DEFAULT '',
+    status               TEXT NOT NULL DEFAULT 'Pending',
+    created_at           TEXT NOT NULL,
+    updated_at           TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hospitality_bookings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref           TEXT UNIQUE,
+    team_name     TEXT NOT NULL,
+    country       TEXT NOT NULL,
+    contact_name  TEXT NOT NULL,
+    phone         TEXT NOT NULL,
+    email         TEXT NOT NULL DEFAULT '',
+    arrival_date  TEXT NOT NULL,
+    nights        INTEGER NOT NULL,
+    rams          INTEGER NOT NULL,
+    handlers      INTEGER NOT NULL DEFAULT 0,
+    services      TEXT NOT NULL DEFAULT '[]',
+    lines         TEXT NOT NULL DEFAULT '[]',
+    est_total_ngn INTEGER NOT NULL DEFAULT 0,
+    notes         TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'Pending',
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS staff_reports (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref         TEXT UNIQUE,
+    role        TEXT NOT NULL,
+    author      TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    summary     TEXT NOT NULL,
+    shift       TEXT NOT NULL,
+    flag        TEXT NOT NULL DEFAULT 'On track',
+    recipients  TEXT NOT NULL DEFAULT '[]',
+    reviewed    INTEGER NOT NULL DEFAULT 0,
+    reviewed_by TEXT NOT NULL DEFAULT '',
+    reviewed_at TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_customers (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    name               TEXT NOT NULL,
+    email              TEXT NOT NULL DEFAULT '',
+    phone              TEXT NOT NULL DEFAULT '',
+    source             TEXT NOT NULL DEFAULT '',
+    lifetime_spend_ngn INTEGER NOT NULL DEFAULT 0,
+    orders_hist        INTEGER NOT NULL DEFAULT 0,
+    has_account        INTEGER NOT NULL DEFAULT 0,
+    last_activity      TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    updated_at         TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS crm_campaigns (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    ref              TEXT UNIQUE,
+    channel          TEXT NOT NULL,
+    audience         TEXT NOT NULL,
+    audience_label   TEXT NOT NULL,
+    subject          TEXT NOT NULL DEFAULT '',
+    message          TEXT NOT NULL,
+    offer            TEXT NOT NULL DEFAULT '',
+    recipients_count INTEGER NOT NULL DEFAULT 0,
+    recipient_names  TEXT NOT NULL DEFAULT '[]',
+    created_at       TEXT NOT NULL
+);
 """
 
 TABLES = [
-    "stock_movements", "wholesale_inquiries", "ai_bookings", "group_buys", "orders",
+    "crm_campaigns", "crm_customers", "staff_reports", "hospitality_bookings", "challenges", "sport_bookings",
+    "raise_plans", "stock_movements", "wholesale_inquiries", "ai_bookings", "group_buys", "orders",
     "staff_roles", "maternity", "studs", "agro_products", "animals", "meta",
 ]
 
@@ -235,6 +375,17 @@ MIGRATIONS = {
         "items_total_ngn": "INTEGER NOT NULL DEFAULT 0",
         "delivery_fee_ngn": "INTEGER NOT NULL DEFAULT 0",
     },
+    "orders": {
+        "order_type": "TEXT NOT NULL DEFAULT 'standard'",
+        "deposit_ngn": "INTEGER NOT NULL DEFAULT 0",
+        "discount_pct": "INTEGER NOT NULL DEFAULT 0",
+        "list_unit_price_ngn": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "group_buys": {
+        "organiser_name": "TEXT NOT NULL DEFAULT ''",
+        "organiser_phone": "TEXT NOT NULL DEFAULT ''",
+        "organiser_email": "TEXT NOT NULL DEFAULT ''",
+    },
 }
 
 
@@ -277,8 +428,8 @@ def row_to_dict(row: sqlite3.Row | None) -> dict | None:
         out[key] = value
     merged = {**details, **out}
     merged.pop("sort_order", None)
-    if "event_ready" in merged:
-        merged["event_ready"] = bool(merged["event_ready"])
+    for key in BOOL_COLUMNS & merged.keys():
+        merged[key] = bool(merged[key])
     return merged
 
 
@@ -289,6 +440,23 @@ def rows_to_dicts(rows) -> list[dict]:
 def get_meta(conn: sqlite3.Connection) -> dict:
     row = conn.execute("SELECT value FROM meta WHERE key = 'meta'").fetchone()
     return json.loads(row["value"]) if row else {}
+
+
+def lagos_today():
+    return datetime.now(LAGOS_TZ).date()
+
+
+def lagos_date(ts: str):
+    """Calendar date in Lagos for a stored UTC timestamp."""
+    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone(LAGOS_TZ).date()
+
+
+def stored_seed_version() -> str | None:
+    try:
+        with session() as conn:
+            return get_meta(conn).get("seed_version")
+    except sqlite3.Error:
+        return None
 
 
 def db_exists() -> bool:

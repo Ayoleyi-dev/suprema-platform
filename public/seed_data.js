@@ -8,9 +8,9 @@
 window.SUPREMA_SEED = {
   "meta": {
     "brand": "Suprema Livestock & Genetics",
-    "tagline": "Livestock • Genetics • Performance",
+    "tagline": "Genetics • Livestock • Sports",
     "city": "Lagos, Nigeria",
-    "seed_version": "2026.12.11",
+    "seed_version": "2026.12.12",
     "currency": {
       "base": "NGN",
       "rates": {
@@ -97,6 +97,26 @@ window.SUPREMA_SEED = {
         "Pending",
         "Contacted",
         "Active"
+      ],
+      "raise_plans": [
+        "Pending",
+        "Active",
+        "Completed"
+      ],
+      "sport_bookings": [
+        "Pending",
+        "Confirmed",
+        "Completed"
+      ],
+      "challenges": [
+        "Pending",
+        "Accepted",
+        "Scheduled"
+      ],
+      "hospitality": [
+        "Pending",
+        "Confirmed",
+        "Checked-in"
       ]
     },
     "herd": {
@@ -169,7 +189,7 @@ window.SUPREMA_SEED = {
       "progress": [
         {
           "week": "Week 1",
-          "weight_kg": 64.0,
+          "weight_kg": 64,
           "stamina_min": 18
         },
         {
@@ -184,7 +204,7 @@ window.SUPREMA_SEED = {
         },
         {
           "week": "Week 4",
-          "weight_kg": 71.0,
+          "weight_kg": 71,
           "stamina_min": 35
         }
       ],
@@ -249,18 +269,25 @@ window.SUPREMA_SEED = {
     },
     "image_credits": [
       {
-        "files": "sup-014.jpg, sup-014-face.jpg",
-        "title": "Balami",
-        "author": "Ibrahimassoumane",
-        "license": "CC BY-SA 4.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Balami.jpg"
+        "files": "video/barn-tour.mp4, barn-tour.jpg",
+        "title": "Indoor pens 360° camera clip",
+        "author": "Clip supplied for this demo",
+        "license": "Rights to be confirmed before launch",
+        "source": ""
       },
       {
-        "files": "sup-029.jpg, sup-029-face.jpg",
-        "title": "Huda Ram",
-        "author": "Atibrarian",
-        "license": "CC BY-SA 4.0",
-        "source": "https://commons.wikimedia.org/wiki/File:Huda_Ram.jpg"
+        "files": "sup-014.jpg, sup-014-face.jpg, spin/SUP-014",
+        "title": "Balami ram 360° preview",
+        "author": "AI-generated preview video (Google Gemini), frames by Suprema",
+        "license": "AI preview · replace with on-site footage",
+        "source": ""
+      },
+      {
+        "files": "sup-029.jpg, sup-029-face.jpg, spin/SUP-029",
+        "title": "Uda ram 360° preview",
+        "author": "AI-generated preview video (Google Gemini), frames by Suprema",
+        "license": "AI preview · replace with on-site footage",
+        "source": ""
       },
       {
         "files": "sup-041.jpg, sup-041-face.jpg",
@@ -339,7 +366,704 @@ window.SUPREMA_SEED = {
         "license": "CC BY-SA 4.0",
         "source": "https://commons.wikimedia.org/wiki/File:Red_Sokoto_Goats_by_Buhari_Habibu.jpg"
       }
-    ]
+    ],
+    "volume_tiers": [
+      {
+        "min_units": 1,
+        "pct": 0,
+        "range": "1–4",
+        "label": "Base price"
+      },
+      {
+        "min_units": 5,
+        "pct": 5,
+        "range": "5–9",
+        "label": "5% off"
+      },
+      {
+        "min_units": 10,
+        "pct": 12,
+        "range": "10–49",
+        "label": "Wholesale 12% off"
+      },
+      {
+        "min_units": 50,
+        "pct": 20,
+        "range": "50+",
+        "label": "Bulk 20% off"
+      }
+    ],
+    "pricing_modes": [
+      {
+        "id": "retail",
+        "label": "Retail",
+        "range": "1–9",
+        "min_units": 1
+      },
+      {
+        "id": "wholesale",
+        "label": "Wholesale",
+        "range": "10–49",
+        "min_units": 10
+      },
+      {
+        "id": "bulk",
+        "label": "Bulk",
+        "range": "50+",
+        "min_units": 50
+      }
+    ],
+    "wholesale_frequencies": [
+      "One-off",
+      "Weekly",
+      "Bi-weekly",
+      "Monthly"
+    ],
+    "reserve_hold": {
+      "min_days": 1,
+      "max_days": 50,
+      "deposit_pct": 20,
+      "occasions": [
+        {
+          "label": "Christmas",
+          "date": "2026-12-25"
+        },
+        {
+          "label": "New Year",
+          "date": "2027-01-01"
+        },
+        {
+          "label": "Valentine's Day",
+          "date": "2027-02-14"
+        },
+        {
+          "label": "Eid al-Fitr (Sallah, est.)",
+          "date": "2027-03-10"
+        },
+        {
+          "label": "Easter",
+          "date": "2027-03-28"
+        }
+      ]
+    },
+    "raise_program": {
+      "timelines": [
+        6,
+        12,
+        18,
+        24
+      ],
+      "starters": [
+        {
+          "id": "RS-BAL",
+          "name": "Young Balami Ram",
+          "breed": "Balami",
+          "weight_kg": 22,
+          "age_months": 4,
+          "price_ngn": 120000,
+          "gain_kg_month": 3.6,
+          "mature_kg": 98,
+          "image": "assets/img/sup-063.jpg",
+          "kind": "ram",
+          "blurb": "Big-framed Sahel breed. Grows into a show-size festival ram."
+        },
+        {
+          "id": "RS-UDA",
+          "name": "Young Uda Ram",
+          "breed": "Uda",
+          "weight_kg": 18,
+          "age_months": 3,
+          "price_ngn": 95000,
+          "gain_kg_month": 3.1,
+          "mature_kg": 85,
+          "image": "assets/img/sup-029.jpg",
+          "kind": "ram",
+          "blurb": "The classic two-tone ram. Hardy, calm and fast-growing."
+        },
+        {
+          "id": "RS-GOAT",
+          "name": "Young Exotic Goat",
+          "breed": "Suprema Exotic Cross",
+          "weight_kg": 20,
+          "age_months": 4,
+          "price_ngn": 110000,
+          "gain_kg_month": 3.3,
+          "mature_kg": 92,
+          "image": "assets/img/sup-052.jpg",
+          "kind": "goat",
+          "blurb": "Rare giant cross. Heavy meat yield and a striking coat."
+        }
+      ],
+      "plans": [
+        {
+          "id": "standard",
+          "name": "Standard Care",
+          "monthly_ngn": 15000,
+          "gain_boost": 1,
+          "includes": [
+            "Daily feeding",
+            "Clean, sheltered pen",
+            "Monthly vet checks"
+          ]
+        },
+        {
+          "id": "champion",
+          "name": "Champion Care",
+          "monthly_ngn": 28000,
+          "gain_boost": 1.15,
+          "includes": [
+            "Premium conditioning ration",
+            "Suprema salt licks",
+            "Monthly weight & photo updates"
+          ]
+        }
+      ]
+    },
+    "sports": {
+      "weight_classes": [
+        {
+          "id": "light",
+          "label": "Lightweight",
+          "range": "45–55kg",
+          "min_kg": 45,
+          "max_kg": 55
+        },
+        {
+          "id": "middle",
+          "label": "Middleweight",
+          "range": "56–68kg",
+          "min_kg": 56,
+          "max_kg": 68
+        },
+        {
+          "id": "heavy",
+          "label": "Heavyweight",
+          "range": "69kg+",
+          "min_kg": 69,
+          "max_kg": 150
+        }
+      ],
+      "events": [
+        {
+          "id": "EVT-01",
+          "name": "Lagos Christmas Ram Classic",
+          "date_offset_days": 16,
+          "venue": "Suprema Arena Pit · Oworonshoki",
+          "entry_fee_ngn": 25000,
+          "classes": {
+            "light": {
+              "capacity": 12,
+              "taken": 9
+            },
+            "middle": {
+              "capacity": 12,
+              "taken": 7
+            },
+            "heavy": {
+              "capacity": 8,
+              "taken": 6
+            }
+          },
+          "seats": {
+            "standard": {
+              "capacity": 400,
+              "sold": 286
+            },
+            "ringside": {
+              "capacity": 60,
+              "sold": 45
+            }
+          }
+        },
+        {
+          "id": "EVT-02",
+          "name": "New Year Champions Clash",
+          "date_offset_days": 30,
+          "venue": "Suprema Arena Pit · Oworonshoki",
+          "entry_fee_ngn": 30000,
+          "classes": {
+            "light": {
+              "capacity": 12,
+              "taken": 5
+            },
+            "middle": {
+              "capacity": 12,
+              "taken": 6
+            },
+            "heavy": {
+              "capacity": 8,
+              "taken": 3
+            }
+          },
+          "seats": {
+            "standard": {
+              "capacity": 400,
+              "sold": 118
+            },
+            "ringside": {
+              "capacity": 60,
+              "sold": 21
+            }
+          }
+        },
+        {
+          "id": "EVT-03",
+          "name": "West Africa Invitational · Ghana, Benin & Togo",
+          "date_offset_days": 45,
+          "venue": "Suprema Arena Pit · Oworonshoki",
+          "entry_fee_ngn": 50000,
+          "classes": {
+            "light": {
+              "capacity": 16,
+              "taken": 4
+            },
+            "middle": {
+              "capacity": 16,
+              "taken": 7
+            },
+            "heavy": {
+              "capacity": 12,
+              "taken": 9
+            }
+          },
+          "seats": {
+            "standard": {
+              "capacity": 600,
+              "sold": 92
+            },
+            "ringside": {
+              "capacity": 80,
+              "sold": 30
+            }
+          }
+        }
+      ],
+      "seat_tiers": [
+        {
+          "id": "standard",
+          "label": "Standard stand",
+          "price_ngn": 5000
+        },
+        {
+          "id": "ringside",
+          "label": "Ringside",
+          "price_ngn": 15000
+        }
+      ],
+      "contenders": [
+        {
+          "id": "CT-01",
+          "rank": 1,
+          "name": "Ajanaku",
+          "owner": "Oba's Stable · Alhaji Kareem",
+          "origin": "Lagos",
+          "class": "heavy",
+          "weight_kg": 78,
+          "wins": 14,
+          "losses": 1,
+          "image": "assets/img/stud-garut.jpg",
+          "streak": "W6"
+        },
+        {
+          "id": "CT-02",
+          "rank": 2,
+          "name": "Black Mamba",
+          "owner": "Nii Armah Stables",
+          "origin": "Accra (Ghana)",
+          "class": "middle",
+          "weight_kg": 66,
+          "wins": 11,
+          "losses": 2,
+          "image": "assets/img/sup-029-face.jpg",
+          "streak": "W4"
+        },
+        {
+          "id": "CT-03",
+          "rank": 3,
+          "name": "Dahomey Thunder",
+          "owner": "Écurie Houénou",
+          "origin": "Cotonou (Benin)",
+          "class": "middle",
+          "weight_kg": 64,
+          "wins": 9,
+          "losses": 3,
+          "image": "assets/img/sup-063-face.jpg",
+          "streak": "W2"
+        },
+        {
+          "id": "CT-04",
+          "rank": 4,
+          "name": "Lomé Lightning",
+          "owner": "Ferme Agbodjan",
+          "origin": "Lomé (Togo)",
+          "class": "light",
+          "weight_kg": 53,
+          "wins": 8,
+          "losses": 2,
+          "image": "assets/img/sup-041-face.jpg",
+          "streak": "W3"
+        }
+      ],
+      "countries": [
+        "Nigeria",
+        "Ghana",
+        "Benin Republic",
+        "Togo"
+      ],
+      "hospitality_services": [
+        {
+          "id": "stabling",
+          "label": "Secure Animal Stabling",
+          "unit": "ram",
+          "price_ngn": 15000,
+          "icon": "warehouse",
+          "detail": "Private locked stall, CCTV and fresh bedding"
+        },
+        {
+          "id": "feeding",
+          "label": "Custom Feeding Plan",
+          "unit": "ram",
+          "price_ngn": 6000,
+          "icon": "wheat",
+          "detail": "Your ration or ours, weighed and logged"
+        },
+        {
+          "id": "vet",
+          "label": "24/7 Vet Welfare Checks",
+          "unit": "ram",
+          "price_ngn": 8000,
+          "icon": "stethoscope",
+          "detail": "Arrival screen plus round-the-clock vet on call"
+        },
+        {
+          "id": "gym",
+          "label": "Treadmill Gym Access",
+          "unit": "ram",
+          "price_ngn": 10000,
+          "icon": "dumbbell",
+          "detail": "Daily conditioning slot on our custom treadmills"
+        },
+        {
+          "id": "lodging",
+          "label": "Handler Accommodation",
+          "unit": "handler",
+          "price_ngn": 25000,
+          "icon": "bed-double",
+          "detail": "Clean rooms with breakfast, minutes from the arena"
+        }
+      ],
+      "gym_sessions": [
+        {
+          "id": "treadmill",
+          "label": "Treadmill Conditioning · 45 min",
+          "price_ngn": 12000
+        },
+        {
+          "id": "strength",
+          "label": "Strength & Sparring Drills · 30 min",
+          "price_ngn": 15000
+        },
+        {
+          "id": "recovery",
+          "label": "Recovery Walk & Hoof Check · 30 min",
+          "price_ngn": 8000
+        }
+      ],
+      "gym_slots": [
+        "7:00 AM",
+        "9:00 AM",
+        "4:00 PM",
+        "6:00 PM"
+      ]
+    },
+    "command_roles": [
+      {
+        "id": "owner",
+        "label": "Owner",
+        "holder": "Folarin",
+        "title": "Founder & Owner",
+        "initials": "FO",
+        "reports_to": [],
+        "reads": [
+          "manager",
+          "supervisor",
+          "receptionist",
+          "geneticist",
+          "farm_worker"
+        ],
+        "report_name": ""
+      },
+      {
+        "id": "manager",
+        "label": "Manager",
+        "holder": "Mrs. Bisola Akande",
+        "title": "General Manager",
+        "initials": "BA",
+        "reports_to": [
+          "owner"
+        ],
+        "reads": [
+          "supervisor",
+          "receptionist",
+          "geneticist",
+          "farm_worker"
+        ],
+        "report_name": "Manager Summary Report"
+      },
+      {
+        "id": "supervisor",
+        "label": "Supervisor",
+        "holder": "Mr. Emeka Nwankwo",
+        "title": "Farm & Operations Supervisor",
+        "initials": "EN",
+        "reports_to": [
+          "manager",
+          "owner"
+        ],
+        "reads": [
+          "receptionist",
+          "geneticist",
+          "farm_worker"
+        ],
+        "report_name": "Supervisor Daily Report"
+      },
+      {
+        "id": "receptionist",
+        "label": "Receptionist",
+        "holder": "Blessing Okoro",
+        "title": "Front Desk & Kiosk",
+        "initials": "BO",
+        "reports_to": [
+          "supervisor"
+        ],
+        "reads": [],
+        "report_name": "End-of-Day Desk Report"
+      },
+      {
+        "id": "geneticist",
+        "label": "Geneticist",
+        "holder": "Dr. Amina Sule",
+        "title": "Geneticist & AI Vet Lead",
+        "initials": "AS",
+        "reports_to": [
+          "supervisor",
+          "owner"
+        ],
+        "reads": [],
+        "report_name": "Breeding & Vet Report"
+      },
+      {
+        "id": "farm_worker",
+        "label": "Farm Worker",
+        "holder": "Musa Ibrahim",
+        "title": "Pens & Feeding Crew",
+        "initials": "MI",
+        "reports_to": [
+          "supervisor"
+        ],
+        "reads": [],
+        "report_name": "Shift Summary Report"
+      }
+    ],
+    "report_options": {
+      "shifts": [
+        "Morning shift (6am–2pm)",
+        "Afternoon shift (2pm–10pm)",
+        "Night shift",
+        "Full day"
+      ],
+      "flags": [
+        "On track",
+        "Needs attention",
+        "Urgent"
+      ]
+    },
+    "farm_tasks": [
+      {
+        "id": "feed-am",
+        "group": "Feeding",
+        "label": "Morning ration · Pens A–D",
+        "time": "06:30"
+      },
+      {
+        "id": "water",
+        "group": "Feeding",
+        "label": "Refill water troughs · all pens",
+        "time": "09:00"
+      },
+      {
+        "id": "feed-pm",
+        "group": "Feeding",
+        "label": "Evening ration · Pens A–D",
+        "time": "16:30"
+      },
+      {
+        "id": "salt-a",
+        "group": "Salt-lick replenishment",
+        "label": "New salt-lick block · Pen A (Show Row)",
+        "stock_product": "AGR-001"
+      },
+      {
+        "id": "salt-b",
+        "group": "Salt-lick replenishment",
+        "label": "New salt-lick block · Pen B",
+        "stock_product": "AGR-001"
+      },
+      {
+        "id": "salt-m",
+        "group": "Salt-lick replenishment",
+        "label": "New salt-lick block · Maternity Ward",
+        "stock_product": "AGR-001"
+      },
+      {
+        "id": "clean-a",
+        "group": "Pen cleaning",
+        "label": "Muck out & fresh bedding · Pen A"
+      },
+      {
+        "id": "clean-n",
+        "group": "Pen cleaning",
+        "label": "Disinfect nursery bays N1–N3"
+      },
+      {
+        "id": "clean-t",
+        "group": "Pen cleaning",
+        "label": "Hose down treadmill bays 1 & 2"
+      }
+    ],
+    "weight_log_animals": [
+      "SUP-014",
+      "SUP-029",
+      "SUP-041",
+      "SUP-052",
+      "SUP-063",
+      "SUP-077"
+    ],
+    "loyalty_tiers": [
+      {
+        "id": "vip_gold",
+        "label": "VIP Gold",
+        "min_ngn": 500000
+      },
+      {
+        "id": "loyal_silver",
+        "label": "Loyal Silver",
+        "min_ngn": 200000
+      },
+      {
+        "id": "new",
+        "label": "New",
+        "min_ngn": 0
+      }
+    ],
+    "campaign_audiences": [
+      {
+        "id": "vip_gold",
+        "label": "VIP Gold customers"
+      },
+      {
+        "id": "all",
+        "label": "All customers"
+      },
+      {
+        "id": "raise_subscribers",
+        "label": "Buy & Raise subscribers"
+      }
+    ],
+    "social": {
+      "arms": [
+        {
+          "id": "store",
+          "name": "Suprema Store",
+          "sub": "Livestock · Agro-Store · Genetics",
+          "handle": "@SupremaLivestockNG",
+          "links": [
+            {
+              "platform": "instagram",
+              "label": "Instagram",
+              "url": "https://www.instagram.com/SupremaLivestockNG"
+            },
+            {
+              "platform": "tiktok",
+              "label": "TikTok",
+              "url": "https://www.tiktok.com/@SupremaLivestockNG"
+            },
+            {
+              "platform": "youtube",
+              "label": "YouTube",
+              "url": "https://www.youtube.com/@SupremaLivestockNG"
+            },
+            {
+              "platform": "whatsapp",
+              "label": "WhatsApp",
+              "url": "https://wa.me/?text=Hello%20Suprema%2C%20I%27d%20like%20to%20order"
+            }
+          ]
+        },
+        {
+          "id": "sports",
+          "name": "Suprema Sports & Arena",
+          "sub": "Ram fighting · Training · Events",
+          "handle": "@SupremaSportsArena",
+          "links": [
+            {
+              "platform": "instagram",
+              "label": "Instagram",
+              "url": "https://www.instagram.com/SupremaSportsArena"
+            },
+            {
+              "platform": "tiktok",
+              "label": "TikTok",
+              "url": "https://www.tiktok.com/@SupremaSportsArena"
+            },
+            {
+              "platform": "youtube",
+              "label": "YouTube",
+              "url": "https://www.youtube.com/@SupremaSportsArena"
+            },
+            {
+              "platform": "x",
+              "label": "X",
+              "url": "https://x.com/SupremaSportsArena"
+            }
+          ]
+        }
+      ],
+      "posts": [
+        {
+          "image": "assets/img/hero-flock.jpg",
+          "platform": "Instagram Reel",
+          "arm": "store",
+          "caption": "Morning at the farm: clean pens, calm rams.",
+          "views": "48.2K",
+          "duration": "0:32"
+        },
+        {
+          "image": "assets/img/stud-garut.jpg",
+          "platform": "TikTok",
+          "arm": "sports",
+          "caption": "Garut champion line: horn power in slow motion.",
+          "views": "126K",
+          "duration": "0:21"
+        },
+        {
+          "image": "assets/img/cam-bay1.jpg",
+          "platform": "YouTube",
+          "arm": "sports",
+          "caption": "Treadmill Bay 1: Kabiyesi's 35-minute session.",
+          "views": "9.8K",
+          "duration": "12:04"
+        },
+        {
+          "image": "assets/img/sup-052.jpg",
+          "platform": "Instagram",
+          "arm": "store",
+          "caption": "Weighed in front of you: our 74kg Giant Exotic Goat.",
+          "views": "31.5K",
+          "duration": "0:18"
+        }
+      ]
+    }
   },
   "animals": [
     {
@@ -361,7 +1085,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-014-face.jpg"
       },
       "scale": {
-        "reading_kg": 78.0,
+        "reading_kg": 78,
         "weighed_at": "2026-12-09T08:12:00",
         "scale_id": "SCALE-02 · calibrated 01 Dec 2026"
       },
@@ -439,7 +1163,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-029-face.jpg"
       },
       "scale": {
-        "reading_kg": 62.0,
+        "reading_kg": 62,
         "weighed_at": "2026-12-09T08:26:00",
         "scale_id": "SCALE-02 · calibrated 01 Dec 2026"
       },
@@ -517,7 +1241,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-041-face.jpg"
       },
       "scale": {
-        "reading_kg": 46.0,
+        "reading_kg": 46,
         "weighed_at": "2026-12-09T08:41:00",
         "scale_id": "SCALE-01 · calibrated 01 Dec 2026"
       },
@@ -595,7 +1319,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-052-face.jpg"
       },
       "scale": {
-        "reading_kg": 74.0,
+        "reading_kg": 74,
         "weighed_at": "2026-12-09T09:03:00",
         "scale_id": "SCALE-02 · calibrated 01 Dec 2026"
       },
@@ -673,7 +1397,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-063-face.jpg"
       },
       "scale": {
-        "reading_kg": 68.0,
+        "reading_kg": 68,
         "weighed_at": "2026-12-09T09:17:00",
         "scale_id": "SCALE-02 · calibrated 01 Dec 2026"
       },
@@ -751,7 +1475,7 @@ window.SUPREMA_SEED = {
         "face": "assets/img/sup-077-face.jpg"
       },
       "scale": {
-        "reading_kg": 42.0,
+        "reading_kg": 42,
         "weighed_at": "2026-12-09T09:30:00",
         "scale_id": "SCALE-01 · calibrated 01 Dec 2026"
       },
@@ -828,7 +1552,7 @@ window.SUPREMA_SEED = {
       "description": "Passport for an animal already committed to a customer.",
       "images": {},
       "scale": {
-        "reading_kg": 72.0,
+        "reading_kg": 72,
         "weighed_at": "2026-12-05T08:00:00",
         "scale_id": "SCALE-02"
       },
@@ -903,7 +1627,7 @@ window.SUPREMA_SEED = {
       "description": "Passport for an animal already committed to a customer.",
       "images": {},
       "scale": {
-        "reading_kg": 70.0,
+        "reading_kg": 70,
         "weighed_at": "2026-12-05T08:00:00",
         "scale_id": "SCALE-02"
       },
@@ -921,7 +1645,7 @@ window.SUPREMA_SEED = {
         "weights": [
           {
             "date": "2026-09-05",
-            "kg": 55.0
+            "kg": 55
           },
           {
             "date": "2026-10-05",
@@ -978,7 +1702,7 @@ window.SUPREMA_SEED = {
       "description": "Passport for an animal already committed to a customer.",
       "images": {},
       "scale": {
-        "reading_kg": 60.0,
+        "reading_kg": 60,
         "weighed_at": "2026-12-05T08:00:00",
         "scale_id": "SCALE-02"
       },
@@ -1053,7 +1777,7 @@ window.SUPREMA_SEED = {
       "description": "Passport for an animal already committed to a customer.",
       "images": {},
       "scale": {
-        "reading_kg": 45.0,
+        "reading_kg": 45,
         "weighed_at": "2026-12-05T08:00:00",
         "scale_id": "SCALE-02"
       },
@@ -1075,7 +1799,7 @@ window.SUPREMA_SEED = {
           },
           {
             "date": "2026-10-05",
-            "kg": 38.0
+            "kg": 38
           },
           {
             "date": "2026-11-04",
@@ -1084,6 +1808,81 @@ window.SUPREMA_SEED = {
           {
             "date": "2026-12-04",
             "kg": 45
+          }
+        ],
+        "vaccinations": [
+          {
+            "date": "2026-03-02",
+            "treatment": "PPR vaccine (Peste des Petits Ruminants)",
+            "by": "Dr. Tolu Bankole, DVM"
+          },
+          {
+            "date": "2026-06-10",
+            "treatment": "Clostridial CDT booster",
+            "by": "Dr. Tolu Bankole, DVM"
+          },
+          {
+            "date": "2026-11-18",
+            "treatment": "Deworming: Albendazole + faecal egg count",
+            "by": "Dr. Emeka Nwosu, DVM"
+          },
+          {
+            "date": "2026-12-04",
+            "treatment": "Pre-sale health & hoof clearance",
+            "by": "Dr. Tolu Bankole, DVM"
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUP-090",
+      "name": "Balami Christmas Ram",
+      "breed": "Balami",
+      "category": "Rams",
+      "event_ready": true,
+      "weight_kg": 74,
+      "price_ngn": 365000,
+      "status": "Reserved",
+      "reserved_by": "ORD-1006",
+      "listed": false,
+      "age_months": 0,
+      "sex": "Ram",
+      "pen": "Pen A3 · Reserve & Hold Row",
+      "headline": "Held for a Christmas Eve family feast.",
+      "description": "A thick-set Balami reserved at the front desk and held at Suprema until Christmas Eve, then slaughtered, cleaned and delivered.",
+      "images": {},
+      "scale": {
+        "reading_kg": 74,
+        "weighed_at": "2026-12-05T08:00:00",
+        "scale_id": "SCALE-02"
+      },
+      "vet": {
+        "cleared": "2026-12-04",
+        "by": "Dr. Tolu Bankole, DVM",
+        "certificate": "VC-26-1290"
+      },
+      "passport": {
+        "sire": "SUP-S03 · Balami Titan",
+        "dam": "Suprema ewe line",
+        "genetics": "Pure Balami",
+        "birth": "2024-07-22",
+        "microchip": "985 141 000 214 090",
+        "weights": [
+          {
+            "date": "2026-09-05",
+            "kg": 56.5
+          },
+          {
+            "date": "2026-10-05",
+            "kg": 60.7
+          },
+          {
+            "date": "2026-11-04",
+            "kg": 65.9
+          },
+          {
+            "date": "2026-12-04",
+            "kg": 74
           }
         ],
         "vaccinations": [
@@ -1129,19 +1928,11 @@ window.SUPREMA_SEED = {
         "Stronger hooves, coat and fertility",
         "Weather-hardened block lasts 3–4 weeks per pen"
       ],
-      "wholesale": [
-        {
-          "min_units": 10,
-          "label": "10+ units",
-          "unit_price_ngn": 8800
-        },
-        {
-          "min_units": 50,
-          "label": "50+ units",
-          "unit_price_ngn": 7500
-        }
-      ],
-      "carton_units": 10
+      "wholesale": [],
+      "section": "nutrition",
+      "market_price_ngn": 40000,
+      "stock_target": 250,
+      "reorder_at": 60
     },
     {
       "id": "AGR-002",
@@ -1160,19 +1951,11 @@ window.SUPREMA_SEED = {
         "Bypass fat for condition",
         "+180–220g daily gain"
       ],
-      "wholesale": [
-        {
-          "min_units": 10,
-          "label": "10+ units",
-          "unit_price_ngn": 17000
-        },
-        {
-          "min_units": 50,
-          "label": "50+ units",
-          "unit_price_ngn": 15800
-        }
-      ],
-      "carton_units": 10
+      "wholesale": [],
+      "section": "nutrition",
+      "market_price_ngn": 24000,
+      "stock_target": 150,
+      "reorder_at": 40
     },
     {
       "id": "AGR-003",
@@ -1191,23 +1974,15 @@ window.SUPREMA_SEED = {
         "Boosts colostrum quality",
         "Formulated with in-house vets"
       ],
-      "wholesale": [
-        {
-          "min_units": 10,
-          "label": "10+ units",
-          "unit_price_ngn": 19300
-        },
-        {
-          "min_units": 50,
-          "label": "50+ units",
-          "unit_price_ngn": 18000
-        }
-      ],
-      "carton_units": 10
+      "wholesale": [],
+      "section": "nutrition",
+      "market_price_ngn": 27500,
+      "stock_target": 120,
+      "reorder_at": 30
     },
     {
       "id": "AGR-004",
-      "name": "Vet Deworming & Immunity Pack",
+      "name": "Vet Deworming & Multivitamin Pack",
       "short": "10-Head Flock Pack",
       "flagship": false,
       "price_ngn": 12500,
@@ -1216,25 +1991,132 @@ window.SUPREMA_SEED = {
       "stock": 132,
       "unit": "pack",
       "visual": "box",
-      "description": "Vet-dosed flock kit: broad-spectrum dewormer, vitamin B-complex immunity booster, dosing syringe and a printed 90-day health calendar.",
+      "description": "Vet-dosed flock kit: broad-spectrum dewormer, a multivitamin and B-complex booster, a dosing syringe and a printed 90-day health calendar.",
       "benefits": [
         "Treats 10 head per pack",
-        "Includes dosing chart",
+        "Dewormer + multivitamin in one kit",
         "Recommended every 90 days"
       ],
-      "wholesale": [
-        {
-          "min_units": 10,
-          "label": "10+ units",
-          "unit_price_ngn": 11200
-        },
-        {
-          "min_units": 50,
-          "label": "50+ units",
-          "unit_price_ngn": 10200
-        }
+      "wholesale": [],
+      "section": "nutrition",
+      "market_price_ngn": 17500,
+      "stock_target": 200,
+      "reorder_at": 40
+    },
+    {
+      "id": "AGR-005",
+      "name": "Elite Genetics & Breeding Kit",
+      "short": "Fertility Minerals + AI Prep Kit",
+      "flagship": false,
+      "section": "nutrition",
+      "price_ngn": 45000,
+      "imported_avg_ngn": null,
+      "market_price_ngn": 68000,
+      "unit_cost_ngn": 26000,
+      "stock": 64,
+      "unit": "kit",
+      "visual": "breedingkit",
+      "stock_target": 120,
+      "reorder_at": 20,
+      "description": "Everything a breeding season needs before the vet arrives: chelated fertility minerals (zinc, selenium, vitamin E) for rams and ewes, plus a sterile AI preparation set with gloves, lubricant, sanitiser, a straw-thaw thermometer and a 21-day heat chart.",
+      "benefits": [
+        "Fertility minerals for 10 ewes + 2 rams",
+        "Sterile AI preparation set",
+        "Pairs with Suprema's in-house vet AI sessions"
       ],
-      "carton_units": 10
+      "wholesale": []
+    },
+    {
+      "id": "EQP-101",
+      "name": "Suprema Custom Animal Treadmill",
+      "short": "Built In-House · Conditioning Treadmill",
+      "flagship": false,
+      "section": "equipment",
+      "price_ngn": 1850000,
+      "imported_avg_ngn": null,
+      "market_price_ngn": 3600000,
+      "unit_cost_ngn": 1120000,
+      "stock": 8,
+      "unit": "unit",
+      "visual": "treadmill",
+      "stock_target": 12,
+      "reorder_at": 3,
+      "description": "The treadmill that conditions our champions, designed and built at Suprema in Lagos: a 3m rubber-cleated belt, side rails sized for rams and goats, 0–8 km/h speed and 0–10% incline, with a heart-rate and distance display.",
+      "benefits": [
+        "Built and serviced locally in Lagos",
+        "0–8 km/h speed · 0–10% incline",
+        "Safety rails and emergency stop"
+      ],
+      "wholesale": []
+    },
+    {
+      "id": "EQP-102",
+      "name": "Heavy-Duty Transport & Show Cage",
+      "short": "Ventilated Steel Crate · Farm & Arena",
+      "flagship": false,
+      "section": "equipment",
+      "price_ngn": 420000,
+      "imported_avg_ngn": null,
+      "market_price_ngn": 650000,
+      "unit_cost_ngn": 260000,
+      "stock": 22,
+      "unit": "cage",
+      "visual": "cage",
+      "stock_target": 30,
+      "reorder_at": 6,
+      "description": "Galvanised steel crate with ventilated side panels, a non-slip rubber floor and a slam-latch gate. Fits a 90kg ram, bolts into a pickup, or stands as a show-ring holding pen.",
+      "benefits": [
+        "Ventilated, non-slip and easy to hose down",
+        "Fits rams up to 90kg",
+        "Pickup tie-down points"
+      ],
+      "wholesale": []
+    },
+    {
+      "id": "EQP-103",
+      "name": "Pro Stainless Chain & Heavy-Duty Leash/Halter Set",
+      "short": "Stainless Chain + Halter · Show & Arena",
+      "flagship": false,
+      "section": "equipment",
+      "price_ngn": 38000,
+      "imported_avg_ngn": null,
+      "market_price_ngn": 55000,
+      "unit_cost_ngn": 21000,
+      "stock": 128,
+      "unit": "set",
+      "visual": "chain",
+      "stock_target": 200,
+      "reorder_at": 30,
+      "description": "Marine-grade stainless lead chain with a swivel clip, a padded heavy-duty halter and a 2m braided leash. Rust-proof, chew-proof and gentle on the face.",
+      "benefits": [
+        "Rust-proof stainless steel",
+        "Padded halter, gentle on the face",
+        "Swivel clip stops tangles"
+      ],
+      "wholesale": []
+    },
+    {
+      "id": "EQP-104",
+      "name": "Arena Protective Horn & Muzzle Guard Kit",
+      "short": "Training Guards · Welfare Kit",
+      "flagship": false,
+      "section": "equipment",
+      "price_ngn": 26500,
+      "imported_avg_ngn": null,
+      "market_price_ngn": 42000,
+      "unit_cost_ngn": 14500,
+      "stock": 90,
+      "unit": "kit",
+      "visual": "guard",
+      "stock_target": 120,
+      "reorder_at": 20,
+      "description": "Padded horn caps and a breathable muzzle guard for sparring, training and transport. Protects animals and handlers during conditioning sessions.",
+      "benefits": [
+        "Padded horn caps (pair) + muzzle guard",
+        "Breathable, washable, adjustable",
+        "Required for Suprema arena sparring"
+      ],
+      "wholesale": []
     }
   ],
   "studs": [
@@ -1268,11 +2150,11 @@ window.SUPREMA_SEED = {
         "weights": [
           {
             "date": "2026-09-02",
-            "kg": 68.0
+            "kg": 68
           },
           {
             "date": "2026-10-02",
-            "kg": 70.0
+            "kg": 70
           },
           {
             "date": "2026-11-01",
@@ -1666,59 +2548,99 @@ window.SUPREMA_SEED = {
   ],
   "staff_roles": [
     {
-      "id": "cashier",
-      "role": "Cashier",
-      "holder": "Blessing Adeyemi",
-      "scope": "Front desk · POS",
-      "permissions": {
-        "pos": true,
-        "stock": false,
-        "pricing": false,
-        "dispatch": false,
-        "finance": false,
-        "staff": false
-      }
-    },
-    {
-      "id": "inventory",
-      "role": "Inventory Manager",
-      "holder": "Ibrahim Danladi",
-      "scope": "Feed store & pens",
-      "permissions": {
-        "pos": false,
-        "stock": true,
-        "pricing": false,
-        "dispatch": true,
-        "finance": false,
-        "staff": false
-      }
-    },
-    {
-      "id": "accountant",
-      "role": "Accountant",
-      "holder": "Chiamaka Obi",
-      "scope": "Ledger & reporting",
-      "permissions": {
-        "pos": false,
-        "stock": false,
-        "pricing": true,
-        "dispatch": false,
-        "finance": true,
-        "staff": false
-      }
-    },
-    {
-      "id": "gm",
-      "role": "General Manager",
-      "holder": "Executive Office",
-      "scope": "Full oversight",
+      "id": "owner",
+      "role": "Owner",
+      "holder": "Folarin",
+      "scope": "Full access",
       "permissions": {
         "pos": true,
         "stock": true,
         "pricing": true,
         "dispatch": true,
+        "breeding": true,
         "finance": true,
+        "crm": true,
         "staff": true
+      }
+    },
+    {
+      "id": "manager",
+      "role": "Manager",
+      "holder": "Mrs. Bisola Akande",
+      "scope": "Operations, sports & staff",
+      "permissions": {
+        "pos": true,
+        "stock": true,
+        "pricing": false,
+        "dispatch": true,
+        "breeding": true,
+        "finance": true,
+        "crm": true,
+        "staff": true
+      }
+    },
+    {
+      "id": "supervisor",
+      "role": "Supervisor",
+      "holder": "Mr. Emeka Nwankwo",
+      "scope": "Daily orders, pens & maternity",
+      "permissions": {
+        "pos": false,
+        "stock": true,
+        "pricing": false,
+        "dispatch": true,
+        "breeding": true,
+        "finance": false,
+        "crm": false,
+        "staff": false
+      }
+    },
+    {
+      "id": "receptionist",
+      "role": "Receptionist",
+      "holder": "Blessing Okoro",
+      "scope": "Front desk, kiosk & intake",
+      "permissions": {
+        "pos": true,
+        "stock": false,
+        "pricing": false,
+        "dispatch": false,
+        "breeding": false,
+        "finance": false,
+        "crm": true,
+        "staff": false
+      }
+    },
+    {
+      "id": "geneticist",
+      "role": "Geneticist",
+      "holder": "Dr. Amina Sule",
+      "scope": "Semen bank, AI & passports",
+      "permissions": {
+        "pos": false,
+        "stock": false,
+        "pricing": false,
+        "dispatch": false,
+        "breeding": true,
+        "finance": false,
+        "crm": false,
+        "staff": false
+      }
+    },
+    {
+      "id": "farm_worker",
+      "role": "Farm Worker",
+      "holder": "Musa Ibrahim",
+      "scope": "Feeding, pens & weights",
+      "permissions": {
+        "pos": false,
+        "stock": true,
+        "pricing": false,
+        "dispatch": false,
+        "breeding": false,
+        "finance": false,
+        "crm": false,
+        "staff": false
       }
     }
   ],
@@ -1742,7 +2664,11 @@ window.SUPREMA_SEED = {
       "channel": "Storefront",
       "total_ngn": 368000,
       "status": "Completed",
-      "offset_minutes": 4180
+      "offset_minutes": 4180,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 0,
+      "list_unit_price_ngn": 360000
     },
     {
       "ref": "ORD-1002",
@@ -1750,7 +2676,7 @@ window.SUPREMA_SEED = {
       "item_id": "AGR-001",
       "item_name": "Suprema Multivitamin Salt Lick",
       "quantity": 6,
-      "unit_price_ngn": 10000,
+      "unit_price_ngn": 9500,
       "fulfillment": null,
       "processing_fee_ngn": 0,
       "delivery_zone": "collect",
@@ -1761,9 +2687,13 @@ window.SUPREMA_SEED = {
       "customer_address": "Collected at front desk",
       "notes": "",
       "channel": "Front Desk POS",
-      "total_ngn": 60000,
+      "total_ngn": 57000,
       "status": "Completed",
-      "offset_minutes": 2890
+      "offset_minutes": 2890,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 5,
+      "list_unit_price_ngn": 10000
     },
     {
       "ref": "ORD-1003",
@@ -1784,7 +2714,11 @@ window.SUPREMA_SEED = {
       "channel": "Storefront",
       "total_ngn": 307000,
       "status": "Dispatched",
-      "offset_minutes": 1210
+      "offset_minutes": 1210,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 0,
+      "list_unit_price_ngn": 285000
     },
     {
       "ref": "ORD-1004",
@@ -1805,7 +2739,11 @@ window.SUPREMA_SEED = {
       "channel": "Storefront",
       "total_ngn": 80000,
       "status": "Pending",
-      "offset_minutes": 365
+      "offset_minutes": 365,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 0,
+      "list_unit_price_ngn": 18500
     },
     {
       "ref": "ORD-1005",
@@ -1826,7 +2764,62 @@ window.SUPREMA_SEED = {
       "channel": "Reception Kiosk",
       "total_ngn": 205000,
       "status": "Pending",
-      "offset_minutes": 118
+      "offset_minutes": 118,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 0,
+      "list_unit_price_ngn": 205000
+    },
+    {
+      "ref": "ORD-1006",
+      "item_type": "animal",
+      "item_id": "SUP-090",
+      "item_name": "Balami Christmas Ram",
+      "quantity": 1,
+      "unit_price_ngn": 365000,
+      "fulfillment": "processed",
+      "processing_fee_ngn": 15000,
+      "delivery_zone": "vi",
+      "delivery_fee_ngn": 7000,
+      "delivery_slot": "8:00 AM – 10:00 AM",
+      "customer_name": "Alhaji Musa Dantata",
+      "customer_phone": "0805 555 0190",
+      "customer_address": "5 Raymond Njoku Street, Ikoyi",
+      "notes": "Christmas Eve family feast · slaughter that morning",
+      "channel": "Reception Kiosk",
+      "total_ngn": 387000,
+      "status": "Pending",
+      "offset_minutes": 95,
+      "order_type": "hold",
+      "deposit_ngn": 78000,
+      "discount_pct": 0,
+      "list_unit_price_ngn": 365000,
+      "delivery_offset_days": 14
+    },
+    {
+      "ref": "ORD-1007",
+      "item_type": "agro",
+      "item_id": "EQP-103",
+      "item_name": "Pro Stainless Chain & Heavy-Duty Leash/Halter Set",
+      "quantity": 12,
+      "unit_price_ngn": 33440,
+      "fulfillment": null,
+      "processing_fee_ngn": 0,
+      "delivery_zone": "collect",
+      "delivery_fee_ngn": 0,
+      "delivery_slot": "10:00 AM – 12:00 PM",
+      "customer_name": "Lagos Arena Stables Ltd",
+      "customer_phone": "0811 555 0121",
+      "customer_address": "Collected at front desk",
+      "notes": "Wholesale tier · 12% off",
+      "channel": "Storefront",
+      "total_ngn": 401280,
+      "status": "Dispatched",
+      "offset_minutes": 640,
+      "order_type": "standard",
+      "deposit_ngn": 0,
+      "discount_pct": 12,
+      "list_unit_price_ngn": 38000
     }
   ],
   "group_buys": [
@@ -1842,26 +2835,29 @@ window.SUPREMA_SEED = {
         {
           "name": "Damilola Ojo",
           "address": "Ajose Adeogun St, Victoria Island",
-          "gift_note": ""
+          "remark": ""
         },
         {
           "name": "Segun Ojo",
           "address": "Allen Avenue, Ikeja",
-          "gift_note": "Compliments from Damilola"
+          "remark": "Compliments from Damilola"
         },
         {
           "name": "Aunty Bisi",
           "address": "Bode Thomas St, Surulere",
-          "gift_note": "Compliments from the Ojo family"
+          "remark": "Compliments from the Ojo family"
         },
         {
           "name": "Pastor & Mrs. Ade",
           "address": "Chevron Drive, Lekki",
-          "gift_note": "Season's greetings from Segun"
+          "remark": "Season's greetings from Segun"
         }
       ],
       "status": "Dispatched",
-      "offset_minutes": 1680
+      "offset_minutes": 1680,
+      "organiser_name": "Damilola Ojo",
+      "organiser_phone": "0802 555 0119",
+      "organiser_email": "damilola.ojo@example.com"
     }
   ],
   "ai_bookings": [
@@ -1908,15 +2904,15 @@ window.SUPREMA_SEED = {
           "product_id": "AGR-001",
           "name": "Suprema Multivitamin Salt Lick",
           "units": 50,
-          "unit_price_ngn": 7500,
-          "line_total_ngn": 375000
+          "unit_price_ngn": 8000,
+          "line_total_ngn": 400000
         }
       ],
-      "est_monthly_ngn": 384000,
+      "est_monthly_ngn": 409000,
       "notes": "Supply for 14 member farms",
       "status": "Contacted",
       "offset_minutes": 3020,
-      "items_total_ngn": 375000,
+      "items_total_ngn": 400000,
       "delivery_fee_ngn": 9000
     }
   ],
@@ -1944,6 +2940,382 @@ window.SUPREMA_SEED = {
       "delta": -3,
       "reason": "Front desk sale · cash",
       "offset_minutes": 200
+    },
+    {
+      "product_id": "EQP-103",
+      "delta": -12,
+      "reason": "Storefront sale · ORD-1007",
+      "offset_minutes": 640
+    },
+    {
+      "product_id": "AGR-005",
+      "delta": 20,
+      "reason": "Restock received · Inventory",
+      "offset_minutes": 1500
+    },
+    {
+      "product_id": "EQP-101",
+      "delta": -1,
+      "reason": "Front desk sale · Ikeja stable",
+      "offset_minutes": 2200
+    }
+  ],
+  "raise_plans": [
+    {
+      "ref": "RSP-5001",
+      "starter_id": "RS-BAL",
+      "months": 12,
+      "plan_id": "champion",
+      "customer_name": "Chief Adewale",
+      "phone": "+44 7700 900 412",
+      "email": "adewale@example.co.uk",
+      "notes": "Eid-el-Kabir 2027 family ram · send monthly photos to London",
+      "channel": "Storefront",
+      "status": "Active",
+      "offset_minutes": 9000
+    },
+    {
+      "ref": "RSP-5002",
+      "starter_id": "RS-UDA",
+      "months": 18,
+      "plan_id": "standard",
+      "customer_name": "Kwame Mensah",
+      "phone": "+233 24 555 0187",
+      "email": "kwame.mensah@example.com",
+      "notes": "Raising for the 2028 Accra show season",
+      "channel": "Storefront",
+      "status": "Active",
+      "offset_minutes": 20000
+    },
+    {
+      "ref": "RSP-5003",
+      "starter_id": "RS-GOAT",
+      "months": 6,
+      "plan_id": "standard",
+      "customer_name": "Mrs. Funmi Lawal",
+      "phone": "0817 555 0133",
+      "email": "",
+      "notes": "Daughter's wedding in June",
+      "channel": "Reception Kiosk",
+      "status": "Pending",
+      "offset_minutes": 300
+    }
+  ],
+  "sport_bookings": [
+    {
+      "ref": "SPT-6001",
+      "booking_type": "entry",
+      "event_id": "EVT-01",
+      "weight_class": "light",
+      "ram_name": "Small But Mighty",
+      "ram_weight_kg": 51,
+      "name": "Ibadan Ram Lovers Club",
+      "phone": "0803 555 0150",
+      "seats": 0,
+      "seat_tier": "",
+      "session_type": "",
+      "session_date": null,
+      "session_slot": "",
+      "amount_ngn": 25000,
+      "notes": "",
+      "status": "Confirmed",
+      "offset_minutes": 2600
+    },
+    {
+      "ref": "SPT-6002",
+      "booking_type": "entry",
+      "event_id": "EVT-01",
+      "weight_class": "heavy",
+      "ram_name": "Oduduwa",
+      "ram_weight_kg": 74,
+      "name": "Ikorodu Fight Stable",
+      "phone": "0813 555 0161",
+      "seats": 0,
+      "seat_tier": "",
+      "session_type": "",
+      "session_date": null,
+      "session_slot": "",
+      "amount_ngn": 25000,
+      "notes": "Arriving with 2 handlers",
+      "status": "Pending",
+      "offset_minutes": 420
+    },
+    {
+      "ref": "SPT-6003",
+      "booking_type": "spectator",
+      "event_id": "EVT-01",
+      "weight_class": "",
+      "ram_name": "",
+      "ram_weight_kg": 0,
+      "name": "Mr. & Mrs. Bankole",
+      "phone": "0809 555 0177",
+      "seats": 4,
+      "seat_tier": "ringside",
+      "session_type": "",
+      "session_date": null,
+      "session_slot": "",
+      "amount_ngn": 60000,
+      "notes": "",
+      "status": "Confirmed",
+      "offset_minutes": 1500
+    },
+    {
+      "ref": "SPT-6004",
+      "booking_type": "gym",
+      "event_id": "",
+      "weight_class": "",
+      "ram_name": "Kabiyesi",
+      "ram_weight_kg": 71,
+      "name": "Chief Adewale",
+      "phone": "+44 7700 900 412",
+      "seats": 0,
+      "seat_tier": "",
+      "session_type": "treadmill",
+      "session_date_offset_days": 2,
+      "session_slot": "7:00 AM",
+      "amount_ngn": 12000,
+      "notes": "Owner watching on Champion Cam",
+      "status": "Confirmed",
+      "offset_minutes": 700
+    }
+  ],
+  "challenges": [
+    {
+      "ref": "CHL-7001",
+      "contender_id": "CT-02",
+      "challenger_ram": "Eko Warrior",
+      "challenger_owner": "Lagos Island Stable · Mr. Sanni",
+      "challenger_weight_kg": 65,
+      "proposed_date_offset_days": 20,
+      "phone": "0806 555 0102",
+      "notes": "Best of three rounds, Suprema arena rules",
+      "status": "Accepted",
+      "offset_minutes": 3000
+    },
+    {
+      "ref": "CHL-7002",
+      "contender_id": "CT-01",
+      "challenger_ram": "Iron Horn",
+      "challenger_owner": "Kano Ram Breeders Collective",
+      "challenger_weight_kg": 76,
+      "proposed_date_offset_days": 35,
+      "phone": "0803 555 0188",
+      "notes": "Undefeated in Kano this season",
+      "status": "Pending",
+      "offset_minutes": 240
+    }
+  ],
+  "hospitality_bookings": [
+    {
+      "ref": "HSP-8001",
+      "team_name": "Nii Armah Stables",
+      "country": "Ghana",
+      "contact_name": "Nii Armah",
+      "phone": "+233 20 555 0144",
+      "email": "nii.armah@example.com",
+      "arrival_offset_days": 14,
+      "nights": 4,
+      "rams": 3,
+      "handlers": 2,
+      "services": [
+        "stabling",
+        "feeding",
+        "vet",
+        "gym",
+        "lodging"
+      ],
+      "notes": "Black Mamba plus two sparring partners",
+      "status": "Confirmed",
+      "offset_minutes": 4300
+    },
+    {
+      "ref": "HSP-8002",
+      "team_name": "Écurie Houénou",
+      "country": "Benin Republic",
+      "contact_name": "Koffi Houénou",
+      "phone": "+229 97 55 01 23",
+      "email": "",
+      "arrival_offset_days": 28,
+      "nights": 3,
+      "rams": 2,
+      "handlers": 2,
+      "services": [
+        "stabling",
+        "feeding",
+        "vet",
+        "lodging"
+      ],
+      "notes": "French-speaking handlers",
+      "status": "Pending",
+      "offset_minutes": 900
+    }
+  ],
+  "staff_reports": [
+    {
+      "ref": "RPT-9001",
+      "role": "manager",
+      "title": "Weekly summary: Christmas demand and arena bookings",
+      "summary": "Christmas ram demand is ahead of last year: 3 Reserve & Hold orders this week and steady kiosk walk-ins. The Christmas Ram Classic has only 1 heavyweight slot left. Ghana team confirmed for 4 nights. Request: approve a second weekend dispatch run on 20 Dec.",
+      "shift": "Full day",
+      "flag": "Needs attention",
+      "recipients": [
+        "owner"
+      ],
+      "reviewed": false,
+      "reviewed_by": "",
+      "offset_minutes": 420
+    },
+    {
+      "ref": "RPT-9002",
+      "role": "supervisor",
+      "title": "Supervisor daily report: dispatch on time, pens clean",
+      "summary": "All Lekki and VI deliveries left by 08:15. Pens A–D cleaned and inspected. Salt-lick stock healthy at 240 blocks. SUP-041 eating slowly; vet to check tomorrow morning.",
+      "shift": "Full day",
+      "flag": "On track",
+      "recipients": [
+        "manager",
+        "owner"
+      ],
+      "reviewed": true,
+      "reviewed_by": "manager",
+      "offset_minutes": 1300
+    },
+    {
+      "ref": "RPT-9003",
+      "role": "geneticist",
+      "title": "Breeding update: SUP-F112 near term, 18 straws banked",
+      "summary": "SUP-F112 is close to lambing; moved to watch status in the indoor ward. Ogun Valley AI session confirmed for 6 does. Semen bank holds 18 graded straws from the Giant Exotic sire.",
+      "shift": "Morning shift (6am–2pm)",
+      "flag": "On track",
+      "recipients": [
+        "supervisor",
+        "owner"
+      ],
+      "reviewed": false,
+      "reviewed_by": "",
+      "offset_minutes": 600
+    },
+    {
+      "ref": "RPT-9004",
+      "role": "receptionist",
+      "title": "End-of-day desk report: 6 walk-ins, 1 Christmas hold",
+      "summary": "6 walk-in customers today. 1 kiosk sale (Yankasa ram) and 1 Reserve & Hold until Christmas Eve for Alhaji Dantata. 1 Buy & Raise enquiry (young goat). Cash and transfer totals match the POS.",
+      "shift": "Full day",
+      "flag": "On track",
+      "recipients": [
+        "supervisor"
+      ],
+      "reviewed": true,
+      "reviewed_by": "supervisor",
+      "offset_minutes": 1500
+    },
+    {
+      "ref": "RPT-9005",
+      "role": "farm_worker",
+      "title": "Morning shift: feeding done, Pen B salt lick replaced",
+      "summary": "All four pens fed by 06:45 and water troughs refilled. Pen A mucked out and re-bedded. Pen B salt-lick block was thin, so I replaced it from the store (1 block). SUP-041 ate slowly; told the supervisor.",
+      "shift": "Morning shift (6am–2pm)",
+      "flag": "Needs attention",
+      "recipients": [
+        "supervisor"
+      ],
+      "reviewed": false,
+      "reviewed_by": "",
+      "offset_minutes": 180
+    }
+  ],
+  "crm_customers": [
+    {
+      "name": "Alhaji Musa Dantata",
+      "email": "musa.dantata@example.com",
+      "phone": "0805 555 0190",
+      "source": "Founding VIP · Ikoyi",
+      "lifetime_spend_ngn": 1180000,
+      "orders_hist": 6,
+      "has_account": true,
+      "last_activity_offset_minutes": 20000
+    },
+    {
+      "name": "Chief Adewale",
+      "email": "adewale@example.co.uk",
+      "phone": "+44 7700 900 412",
+      "source": "Diaspora · London",
+      "lifetime_spend_ngn": 720000,
+      "orders_hist": 5,
+      "has_account": true,
+      "last_activity_offset_minutes": 15000
+    },
+    {
+      "name": "Engr. Chidi Okeke",
+      "email": "chidi.okeke@example.com",
+      "phone": "0818 555 0109",
+      "source": "Corporate gifting · VI",
+      "lifetime_spend_ngn": 540000,
+      "orders_hist": 3,
+      "has_account": true,
+      "last_activity_offset_minutes": 30000
+    },
+    {
+      "name": "Mrs. Kemi Adeyemi",
+      "email": "kemi.adeyemi@example.com",
+      "phone": "0803 555 0142",
+      "source": "Referral",
+      "lifetime_spend_ngn": 240000,
+      "orders_hist": 2,
+      "has_account": true,
+      "last_activity_offset_minutes": 40000
+    },
+    {
+      "name": "Dr. Ngozi Eze",
+      "email": "ngozi.eze@example.com",
+      "phone": "0807 555 0115",
+      "source": "Instagram",
+      "lifetime_spend_ngn": 310000,
+      "orders_hist": 2,
+      "has_account": true,
+      "last_activity_offset_minutes": 26000
+    },
+    {
+      "name": "Fatima Abubakar",
+      "email": "fatima.abubakar@example.com",
+      "phone": "0703 555 0168",
+      "source": "WhatsApp",
+      "lifetime_spend_ngn": 205000,
+      "orders_hist": 1,
+      "has_account": true,
+      "last_activity_offset_minutes": 50000
+    },
+    {
+      "name": "Kwame Mensah",
+      "email": "kwame.mensah@example.com",
+      "phone": "+233 24 555 0187",
+      "source": "Diaspora · Accra",
+      "lifetime_spend_ngn": 150000,
+      "orders_hist": 1,
+      "has_account": true,
+      "last_activity_offset_minutes": 21000
+    },
+    {
+      "name": "Aisha Bello",
+      "email": "",
+      "phone": "0816 555 0140",
+      "source": "Walk-in",
+      "lifetime_spend_ngn": 85000,
+      "orders_hist": 1,
+      "has_account": false,
+      "last_activity_offset_minutes": 60000
+    }
+  ],
+  "crm_campaigns": [
+    {
+      "ref": "CMP-101",
+      "channel": "WhatsApp",
+      "audience": "vip_gold",
+      "subject": "Christmas Ram Gift Hamper",
+      "message": "Season's greetings from Suprema! As a VIP Gold customer you get free Lagos delivery and a free salt-lick block with any Christmas ram reserved before 20 December. Reply YES and we'll hold one for you.",
+      "offer": "Free delivery + free salt-lick block",
+      "recipients_count": 4,
+      "offset_minutes": 2000
     }
   ]
 };

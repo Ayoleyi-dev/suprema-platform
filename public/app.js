@@ -3243,7 +3243,7 @@
     openModal(`
       <div class="kiosk-success">
         <div class="success-ring"><i data-lucide="check"></i></div>
-        <p class="kiosk-lockup is-dark mt-6">SUPREMA <span>Genetics • Livestock • Sports</span></p>
+        <p class="kiosk-lockup is-dark mt-6"><img src="assets/img/suprema-crest.png" alt="" width="36" height="36" class="brand-crest kiosk-crest">SUPREMA <span>Genetics • Livestock • Sports</span></p>
         <p class="font-display text-5xl text-forest font-semibold mt-4" id="modal-title">${order.order_type === 'hold' ? 'Held for you' : "You're reserved"}, ${esc(firstName(order.customer_name))}!</p>
         <p class="text-xl text-ink-500 mt-3">${esc(a.name)} · ${a.weight_kg}kg · ${money(order.total_ngn, 'font-bold text-forest')}</p>
         ${order.order_type === 'hold' ? `<div class="hold-split is-kiosk mt-5"><div><span>Pay the reservation lock now</span><strong>${money(order.deposit_ngn, 'text-forest')}</strong></div><div><span>Balance on ${fmtDate(order.delivery_date, { day: 'numeric', month: 'short' })}</span><strong>${moneySum([order.total_ngn, -order.deposit_ngn])}</strong></div></div>` : ''}
@@ -4013,6 +4013,7 @@
     const statusBadge = /available|cleared|banked/i.test(p.status) ? 'badge-green' : /reserved|pregnant|quarantine|mother/i.test(p.status) ? 'badge-amber' : 'badge-soft';
     openDrawer(`
       <div class="passport-head">
+        <img class="brand-watermark" src="assets/img/suprema-logo-3d.jpg" alt="" aria-hidden="true">
         <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Suprema Digital Animal Passport</p>
         <div class="passport-top mt-5 flex items-start gap-5">
           <div class="flex-1 min-w-0">

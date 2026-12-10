@@ -171,6 +171,14 @@ Push to GitHub, then set **Settings → Pages → Source: GitHub Actions**. The 
 
 ---
 
+## Brand logo
+
+`public/assets/img/suprema-logo-3d.jpg` is the official 3D sign (web size) and `suprema-crest.png` / `.jpg` is its ram medallion, used for the header, kiosk, footer and favicon. They are generated from the full-resolution original kept in the git-ignored `raw_brand/` folder:
+
+```powershell
+python tools\make_brand_assets.py raw_brand\suprema-logo-3d.jpg   # needs Pillow
+```
+
 ## Image credits
 
 Demo photography shows the matching breeds and comes from Wikimedia Commons (CC BY-SA 4.0 / CC BY 2.0). Replace it with Suprema's own herd photography before launch. Full attributions are in the app footer (**Photo credits & licences**) and in `public/seed_data.js → meta.image_credits`. If an image ever fails to load, the app substitutes a branded SVG illustration, so there are never broken-image icons. Fonts: Playfair Display & Plus Jakarta Sans (SIL OFL). Icons: Lucide (ISC). Charts: Chart.js (MIT). QR: qrcode-generator (MIT). 3D viewer: three.js r149 (MIT).

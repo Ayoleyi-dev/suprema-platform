@@ -1292,3 +1292,27 @@ body.has-overlay { overflow: hidden; }
   .hero-stat { padding: 12px 10px; }
   .hero-stat .text-3xl { font-size: clamp(19px, 5.6vw, 30px); line-height: 1.15; }
 }
+
+/* ---------------------------------------------- official brand crest & 3D sign */
+.brand-crest { display: block; flex: none; border-radius: 50%; border: 1.5px solid #C89B3C; object-fit: cover; background: #0D2B1D;
+  box-shadow: 0 0 0 2px rgba(7,25,15,.35), 0 6px 16px -8px rgba(0,0,0,.6); }
+.kiosk-lockup { align-items: center; }
+.kiosk-lockup .kiosk-crest { width: 44px; height: 44px; }
+.kiosk-lockup.is-dark .kiosk-crest { width: 36px; height: 36px; }
+.brand-showcase { margin: 0; padding: 10px; border-radius: 22px; background: linear-gradient(150deg, #0E2A1C, #071A11); border: 1px solid rgba(200,155,60,.45);
+  box-shadow: 0 30px 60px -34px rgba(0,0,0,.9), inset 0 1px 0 rgba(228,203,147,.12); }
+.brand-showcase > img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; }
+.brand-showcase figcaption { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 4px 2px; font-size: 12px; font-weight: 600; color: rgba(249,248,244,.72); }
+.brand-showcase figcaption .brand-crest { width: 28px; height: 28px; }
+/* Faint 3D sign behind the Command header and the passport header (fades out towards the text). */
+.command-top { position: relative; overflow: hidden; }
+.command-top::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: min(780px, 68%); pointer-events: none; opacity: .22;
+  background: url("assets/img/suprema-logo-3d.jpg") center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(to left, #000 30%, transparent 96%); mask-image: linear-gradient(to left, #000 30%, transparent 96%); }
+.command-top > * { position: relative; z-index: 1; }
+.passport-head { position: relative; overflow: hidden; }
+.passport-head > :not(.brand-watermark) { position: relative; z-index: 1; }
+.brand-watermark { position: absolute; right: 0; bottom: 0; width: 82%; max-width: 520px; opacity: .17; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to left, #000 35%, transparent 100%); mask-image: linear-gradient(to left, #000 35%, transparent 100%); }
+@media (max-width: 768px) { .command-top::before { width: 100%; opacity: .14; } .brand-watermark { width: 100%; opacity: .13; } }
+@media print { .brand-watermark { opacity: .12; } }

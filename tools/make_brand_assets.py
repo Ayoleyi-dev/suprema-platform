@@ -1,14 +1,14 @@
 """Build Suprema's web logo files from the official 3D brand sign.
 
-    python tools/make_brand_assets.py raw_brand/suprema-logo-3d.jpg
+    python tools/make_brand_assets.py raw_brand/suprema-logo-3d.png
 
 Writes to public/assets/img/:
     suprema-crest.png    circular ram medallion with a transparent surround (header, kiosk, favicon)
     suprema-crest.jpg    the same medallion as a square on the emerald wall (places that need a JPEG)
-    suprema-logo-3d.jpg  the full sign, resized and compressed for the web (About showcase, watermarks)
+    suprema-logo-3d.png  the full logo, optimised for the web (About showcase, watermarks)
 
-The medallion is found automatically: the script scans for its gold rim on the left of the sign,
-so a re-shot or re-lit sign photo can be processed the same way. Needs Pillow.
+The medallion is found automatically (the first block of gold on the left, before the wordmark),
+so any version of the logo at any size can be processed the same way. Needs Pillow.
 """
 from __future__ import annotations
 
@@ -27,22 +27,24 @@ def is_gold(p: tuple[int, int, int]) -> bool:
 
 
 def find_medallion(im: Image.Image) -> tuple[int, int, int]:
-    """Centre and radius of the gold rim. The wordmark sits to the right of the medallion, so only the
-    rim's left edge and its top and bottom (measured down the medallion's middle) are used."""
+    """Centre and radius of the gold-rimmed medallion: the first run of columns containing gold
+    (the wordmark starts after a gap), then the gold rows within that run."""
     rgb = im.load()
     w, h = im.size
-    band = range(int(w * 0.05), int(w * 0.38))
-    cy0 = h // 2
-    left = min(x for y in range(cy0 - 40, cy0 + 41, 10) for x in band if is_gold(rgb[x, y]))
-    # The rim's vertical extent, measured through a few columns near the medallion's middle.
-    best = (0, 0, 0)
-    for x in range(left + 250, left + 500, 8):
-        ys = [y for y in range(int(h * 0.1), int(h * 0.9)) if is_gold(rgb[x, y])]
-        if ys and ys[-1] - ys[0] > best[0]:
-            best = (ys[-1] - ys[0], ys[0], ys[-1])
-    diameter, top, bottom = best
-    r = diameter // 2
-    return left + r, (top + bottom) // 2, r
+    step = max(1, h // 400)
+    cols = [x for x in range(w) if any(is_gold(rgb[x, y]) for y in range(0, h, step))]
+    if not cols:
+        raise SystemExit("no gold medallion found in the image")
+    gap = max(3, w // 300)
+    left = right = cols[0]
+    for x in cols[1:]:
+        if x - right > gap:
+            break
+        right = x
+    rows = [y for y in range(h) if any(is_gold(rgb[x, y]) for x in range(left, right + 1, max(1, (right - left) // 120)))]
+    top, bottom = rows[0], rows[-1]
+    r = max(right - left, bottom - top) // 2
+    return (left + right) // 2, (top + bottom) // 2, r
 
 
 def main() -> None:
@@ -75,9 +77,10 @@ def main() -> None:
     png.quantize(256, method=Image.FASTOCTREE, dither=Image.FLOYDSTEINBERG).save(OUT / "suprema-crest.png", optimize=True)
     square.resize((512, 512), Image.LANCZOS).save(OUT / "suprema-crest.jpg", quality=88, optimize=True, progressive=True)
 
-    banner = im.resize((args.banner_width, round(im.height * args.banner_width / im.width)), Image.LANCZOS)
-    banner.save(OUT / "suprema-logo-3d.jpg", quality=84, optimize=True, progressive=True)
-    for name in ("suprema-crest.png", "suprema-crest.jpg", "suprema-logo-3d.jpg"):
+    # Flat artwork stays a PNG (crisp lettering); it is only ever scaled down, never up.
+    banner = im if im.width <= args.banner_width else im.resize((args.banner_width, round(im.height * args.banner_width / im.width)), Image.LANCZOS)
+    banner.save(OUT / "suprema-logo-3d.png", optimize=True)
+    for name in ("suprema-crest.png", "suprema-crest.jpg", "suprema-logo-3d.png"):
         print(f"wrote {name}: {(OUT / name).stat().st_size // 1024} KB")
 
 

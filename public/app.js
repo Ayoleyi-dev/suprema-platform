@@ -887,7 +887,10 @@
   (window.__imgFailures || []).forEach(window.SupremaImageFallback);
   window.__imgFailures = [];
 
-  const EMBLEM = (x, y, s, color) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"><path d="M18 14C12 10 6 14 7 20c1 5 7 6 8 1.5.8-3-2.5-4.5-4-2.3"/><path d="M22 14c6-4 12 0 11 6-1 5-7 6-8 1.5-.8-3 2.5-4.5 4-2.3"/><path d="M17 16l3 14 3-14"/></g>`;
+  /* The official crest, placed in product artwork. Coordinates use the old 40-unit emblem box, so
+     every illustration keeps its layout; the crest follows any skew of the surface it sits on. */
+  const CREST_SRC = 'assets/img/suprema-crest.png';
+  const EMBLEM = (x, y, s) => `<image href="${CREST_SRC}" x="${x + 2 * s}" y="${y + 2 * s}" width="${36 * s}" height="${36 * s}" preserveAspectRatio="xMidYMid meet"/>`;
 
   function saltLickSVG() {
     const u = uid();
@@ -1000,7 +1003,7 @@
       </g>
       <path d="M40 176 L110 204 L214 176 L214 184 L110 212 L40 184 Z" fill="#2A332F"/>
       <rect x="66" y="124" width="10" height="26" rx="3" transform="skewY(20.4)" fill="#C89B3C" stroke="#7A5B1C"/>
-      <g transform="matrix(1 -.27 0 1 138 128)"><rect width="56" height="24" rx="4" fill="#0D2B1D" stroke="#C89B3C"/><text x="28" y="11" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="8" letter-spacing="1.6" fill="#E4CB93">SUPREMA</text><text x="28" y="19.5" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="4.6" font-weight="800" letter-spacing=".6" fill="#F9F8F4">SHOW &amp; TRANSPORT</text></g>
+      <g transform="matrix(1 -.27 0 1 132 128)"><rect width="66" height="24" rx="4" fill="#0D2B1D" stroke="#C89B3C"/><image href="${CREST_SRC}" x="3" y="3" width="18" height="18"/><text x="43" y="11" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-size="8" letter-spacing="1.6" fill="#E4CB93">SUPREMA</text><text x="43" y="19.5" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-size="4.6" font-weight="800" letter-spacing=".6" fill="#F9F8F4">SHOW &amp; TRANSPORT</text></g>
     </svg>`;
   }
 
@@ -1644,7 +1647,7 @@
           <p class="eyebrow text-gold-300 mt-5 justify-center"><span class="eyebrow-line"></span>${hold ? 'Reserved &amp; held for you' : 'Order confirmed'}<span class="eyebrow-line"></span></p>
           <h3 id="modal-title" class="font-display text-5xl mt-3 tracking-wide">${esc(order.ref)}</h3>
           <p class="text-ivory/70 mt-3">Thank you, ${esc(firstName(order.customer_name))}. ${hold ? `We'll keep ${esc(order.item_name)} fed and vet-checked until ${fmtDate(order.delivery_date, { weekday: 'long', day: 'numeric', month: 'long' })}.` : `Our dispatch desk will confirm on ${esc(order.customer_phone)}.`}</p>
-          <p class="receipt-brand">SUPREMA · Genetics • Livestock • Sports</p>
+          <p class="receipt-brand"><img src="assets/img/suprema-crest.png" alt="" width="22" height="22" class="brand-crest">SUPREMA · Genetics • Livestock • Sports</p>
         </div>
         <div class="receipt-perf"></div>
         <div class="receipt-body">
@@ -2528,6 +2531,8 @@
               <label class="field"><span class="label">What's it for? <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="e.g. Sallah 2027, wedding, naming ceremony"></label>
             </div>
             <p class="mt-3"><button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-raise-demo>Demo autofill</button></p>
+            <div class="form-error" hidden></div>
+            <button type="submit" class="btn btn-gold btn-lg btn-block mt-5 raise-submit"><i data-lucide="sprout"></i><span>Start my Buy &amp; Raise plan · pay <span data-raise-paytoday></span> today</span></button>
           </section>
         </div>
         <aside class="raise-summary" data-raise-summary aria-live="polite"></aside>
@@ -2570,11 +2575,12 @@
               <div class="summary-total"><span class="font-bold text-forest">Pay today</span><span class="amount">${moneySum([q.starter_price_ngn, q.monthly_fee_ngn])}</span></div>
               <p class="text-xs text-ink-500 mt-2">Then ${money(q.monthly_fee_ngn, 'font-bold text-forest')} a month for ${st.months - 1} more months · ${moneySum([q.starter_price_ngn, q.monthly_fee_ngn * st.months], 'font-bold text-forest')} in total.</p>
             </div>
-            <div class="form-error" hidden></div>
             <button type="submit" class="btn btn-gold btn-lg btn-block mt-4"><i data-lucide="sprout"></i>Start my Buy &amp; Raise plan</button>
             <p class="text-[11px] text-ink-500 mt-2 text-center">Weights are estimates from breed growth records. Your animal is vet-checked every month.</p>
           </div>
         </div>`;
+      // The button under "Your details" shows what is paid today, so it always sits right after the form.
+      $('[data-raise-paytoday]', form).innerHTML = moneySum([q.starter_price_ngn, q.monthly_fee_ngn]);
       icons(form);
     };
     draw();
@@ -2595,14 +2601,17 @@
       e.preventDefault();
       if (!checkForm(form)) return;
       const v = formValues(form);
-      withBusy($('button[type="submit"]', form), async () => {
+      // Two buttons submit this form (under the details and in the summary card): one request only.
+      if (form.dataset.busy) return;
+      form.dataset.busy = '1';
+      Promise.resolve(withBusy(e.submitter || $('button[type="submit"]', form), async () => {
         try {
           const res = await Data.createRaisePlan({ starter_id: st.starter, months: st.months, plan_id: st.plan, customer_name: v.customer_name, phone: v.phone, email: v.email, notes: v.notes, channel });
           await refreshAfterChange();
           showRaiseSummary(form, res.raise_plan);
           toast(`Buy &amp; Raise plan <strong>${esc(res.raise_plan.ref)}</strong> started for ${esc(firstName(res.raise_plan.customer_name))}.`, 'ok', 'sprout');
         } catch (err) { showFormError(form, err.message); }
-      });
+      })).finally(() => { delete form.dataset.busy; });
     });
   }
 
@@ -4013,7 +4022,7 @@
     const statusBadge = /available|cleared|banked/i.test(p.status) ? 'badge-green' : /reserved|pregnant|quarantine|mother/i.test(p.status) ? 'badge-amber' : 'badge-soft';
     openDrawer(`
       <div class="passport-head">
-        <img class="brand-watermark" src="assets/img/suprema-logo-3d.jpg" alt="" aria-hidden="true">
+        <img class="brand-watermark" src="assets/img/suprema-logo-3d.png" alt="" aria-hidden="true">
         <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Suprema Digital Animal Passport</p>
         <div class="passport-top mt-5 flex items-start gap-5">
           <div class="flex-1 min-w-0">
@@ -4160,14 +4169,18 @@
         const t = (((az - lo) % (2 * span)) + 2 * span) % (2 * span);
         return lo + (t > span ? 2 * span - t : t);
       },
-      frameAt(deg) {
+      // Exact (fractional) frame position for an angle: the viewer blends the two nearest frames.
+      frameFloat(deg) {
         const d = partial ? Math.min(hi, Math.max(lo, deg)) : norm360(deg);
         let i = 0;
         while (i < kfs.length - 2 && d > kfs[i + 1][0]) i += 1;
         const [d0, f0] = kfs[i], [d1, f1] = kfs[i + 1] || kfs[i];
         const f = d1 === d0 ? f0 : f0 + (d - d0) / (d1 - d0) * (f1 - f0);
-        const k = Math.round(f);
-        return partial ? Math.min(n - 1, Math.max(0, k)) : ((k % n) + n) % n;
+        return partial ? Math.min(n - 1, Math.max(0, f)) : ((f % n) + n) % n;
+      },
+      frameAt(deg) {
+        const k = Math.round(this.frameFloat(deg));
+        return partial ? k : k % n;
       },
       covers: (deg) => !partial || (signed(deg) >= lo - 10 && signed(deg) <= hi + 10),
       signed,
@@ -4371,6 +4384,10 @@
     }
   }
 
+  /* Footage spin, drawn on a canvas. Every frame is decoded once up front (at the size it is
+     shown), so turning never waits for a JPEG decode; while the animal turns the two nearest
+     frames are cross-faded, so motion is continuous instead of jumping 5° at a time, and when
+     it comes to rest the view settles exactly on the closest real frame. */
   async function buildFootageSpin(root, a, entry, viewer) {
     const n = Number(entry.frames) || 0;
     if (!n) throw new Error('empty frame set');
@@ -4388,18 +4405,52 @@
     const okFrames = frames.filter((im) => im.naturalWidth > 0);
     if (okFrames.length < Math.min(8, n)) throw new Error('frames failed to load');
     const model = spinModel(entry);
-    const view = document.createElement('img');
-    view.className = 'spin-frame';
-    view.alt = `${a.name}, interactive 360 degree preview`;
-    view.draggable = false;
-    view.src = (frames[model.front]?.naturalWidth ? frames[model.front] : okFrames[0]).src;
-    // Contain-fit sets are shown whole on the dark studio background (no cropped horns or
-    // hooves); portrait sets also get a taller viewer.
     if (entry.fit === 'contain') {
       root.classList.add('is-contain');
       if (okFrames[0].naturalHeight > okFrames[0].naturalWidth) root.parentElement?.classList.add('is-portrait-spin');
     }
-    $('.spin-stage', root).appendChild(view);
+    const canvas = document.createElement('canvas');
+    canvas.className = 'spin-frame spin-canvas';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', `${a.name}, interactive 360 degree preview`);
+    $('.spin-stage', root).appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (progress) progress.textContent = 'Preparing smooth spin…';
+    // Decode at display size (capped at 1.5x on high-density phones) to keep memory modest.
+    const box = Math.max(canvas.clientWidth, canvas.clientHeight, 320) * Math.min(window.devicePixelRatio || 1, 1.5);
+    const bitmaps = await Promise.all(frames.map(async (im) => {
+      if (!im.naturalWidth) return null;
+      const k = Math.min(1, box / Math.max(im.naturalWidth, im.naturalHeight));
+      try {
+        if (window.createImageBitmap) return await createImageBitmap(im, { resizeWidth: Math.round(im.naturalWidth * k), resizeHeight: Math.round(im.naturalHeight * k), resizeQuality: 'high' });
+      } catch (e) { /* older browser: fall back to the decoded image element */ }
+      try { await im.decode(); } catch (e) { /* already decoded or decode() unsupported */ }
+      return im;
+    }));
+    if (viewer.disposed) { bitmaps.forEach((b) => b?.close?.()); return; }
+    const near = (i) => bitmaps[i] || okFrames[0];
+    const cover = entry.fit !== 'contain';
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const paint = (bm, alpha, w, h, zoom) => {
+      const sc = (cover ? Math.max(w / bm.width, h / bm.height) : Math.min(w / bm.width, h / bm.height)) / zoom;
+      const dw = bm.width * sc, dh = bm.height * sc;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(bm, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    };
+    let drawnF = -1, drawnZoom = 0;
+    const draw = (f, zoom) => {
+      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      const resized = canvas.width !== w || canvas.height !== h;
+      if (resized) { canvas.width = w; canvas.height = h; ctx.imageSmoothingQuality = 'high'; }
+      if (!resized && Math.abs(f - drawnF) < 0.002 && zoom === drawnZoom) return;
+      drawnF = f; drawnZoom = zoom;
+      const i0 = Math.floor(f) % n, t = f - Math.floor(f);
+      const i1 = model.partial ? Math.min(n - 1, i0 + 1) : (i0 + 1) % n;
+      ctx.clearRect(0, 0, w, h);
+      paint(near(i0), 1, w, h, zoom);
+      if (t > 0.004) paint(near(i1), t, w, h, zoom);
+      ctx.globalAlpha = 1;
+    };
     const ctl = spinControls(root, 0);
     ctl.el = 0;
     if (model.partial) {
@@ -4411,22 +4462,33 @@
       };
     }
     const hud = bindSpinHud(root, ctl, null, () => model.angle(ctl.az));
+    // Shortest signed distance between two frame positions (wraps around on a full lap).
+    const gap = (from, to) => (model.partial ? to - from : ((to - from + n * 1.5) % n) - n / 2);
+    let shownF = model.frameFloat(model.angle(ctl.az));
+    let lastRaw = shownF;
+    let lastMove = performance.now();
     let raf = 0;
     let last = performance.now();
-    let shown = -1;
     const tick = (now) => {
       if (viewer.disposed) return;
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       ctl.step(dt);
-      const idx = model.frameAt(model.angle(ctl.az));
-      if (idx !== shown && frames[idx]?.naturalWidth) { view.src = frames[idx].src; shown = idx; }
-      view.style.transform = `scale(${(1 / ctl.zoom).toFixed(3)})`;
+      const raw = model.frameFloat(model.angle(ctl.az));
+      if (Math.abs(gap(lastRaw, raw)) > 1e-4) lastMove = now;
+      lastRaw = raw;
+      // Follow the drag closely while moving; once still for a moment, settle on the nearest frame.
+      const goal = now - lastMove > 140 ? (model.partial ? Math.round(raw) : Math.round(raw) % n) : raw;
+      shownF += gap(shownF, goal) * Math.min(1, dt * (now - lastMove > 140 ? 9 : 22));
+      if (!model.partial) shownF = ((shownF % n) + n) % n;
+      draw(shownF, ctl.zoom);
       hud();
     };
+    draw(shownF, ctl.zoom);
+    canvas.dataset.ready = '1';
     raf = requestAnimationFrame(tick);
-    viewer.cleanup.push(() => cancelAnimationFrame(raf), () => ctl.destroy());
+    viewer.cleanup.push(() => cancelAnimationFrame(raf), () => ctl.destroy(), () => bitmaps.forEach((b) => b?.close?.()));
   }
 
   function buildTwin(root, a, viewer) {

@@ -5,7 +5,7 @@
     "captured": "2026-12-10",
     "direction": 1,
     "fit": "contain",
-    "frames": 36,
+    "frames": 72,
     "front_frame": 0,
     "keyframes": [
       [
@@ -14,15 +14,15 @@
       ],
       [
         90.0,
-        12
+        24
       ],
       [
         180.0,
-        27
+        54
       ],
       [
         270.0,
-        33
+        66
       ]
     ],
     "label": "Interactive 360\u00b0 Preview \u00b7 Drag to inspect (Suprema films each real animal in 20s on-site)",
@@ -36,24 +36,24 @@
     "captured": "2026-12-10",
     "direction": -1,
     "fit": "contain",
-    "frames": 30,
-    "front_frame": 12,
+    "frames": 60,
+    "front_frame": 24,
     "keyframes": [
       [
         -135.0,
-        29
+        58
       ],
       [
         -90.0,
-        24
+        48
       ],
       [
         -45.0,
-        18
+        36
       ],
       [
         0.0,
-        12
+        24
       ],
       [
         45.0,

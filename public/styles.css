@@ -1301,18 +1301,30 @@ body.has-overlay { overflow: hidden; }
 .kiosk-lockup.is-dark .kiosk-crest { width: 36px; height: 36px; }
 .brand-showcase { margin: 0; padding: 10px; border-radius: 22px; background: linear-gradient(150deg, #0E2A1C, #071A11); border: 1px solid rgba(200,155,60,.45);
   box-shadow: 0 30px 60px -34px rgba(0,0,0,.9), inset 0 1px 0 rgba(228,203,147,.12); }
-.brand-showcase > img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; }
+/* The logo artwork sits on pure black: "screen" drops the black so the logo floats on the emerald card. */
+.brand-showcase > img { display: block; width: 100%; height: auto; border-radius: 14px; mix-blend-mode: screen; }
 .brand-showcase figcaption { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 4px 2px; font-size: 12px; font-weight: 600; color: rgba(249,248,244,.72); }
 .brand-showcase figcaption .brand-crest { width: 28px; height: 28px; }
 /* Faint 3D sign behind the Command header and the passport header (fades out towards the text). */
 .command-top { position: relative; overflow: hidden; }
 .command-top::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: min(780px, 68%); pointer-events: none; opacity: .22;
-  background: url("assets/img/suprema-logo-3d.jpg") center / cover no-repeat;
+  background: url("assets/img/suprema-logo-3d.png") center / contain no-repeat; mix-blend-mode: screen;
   -webkit-mask-image: linear-gradient(to left, #000 30%, transparent 96%); mask-image: linear-gradient(to left, #000 30%, transparent 96%); }
 .command-top > * { position: relative; z-index: 1; }
 .passport-head { position: relative; overflow: hidden; }
 .passport-head > :not(.brand-watermark) { position: relative; z-index: 1; }
-.brand-watermark { position: absolute; right: 0; bottom: 0; width: 82%; max-width: 520px; opacity: .17; pointer-events: none;
+.brand-watermark { position: absolute; right: 0; bottom: 0; width: 82%; max-width: 520px; opacity: .2; pointer-events: none; mix-blend-mode: screen;
   -webkit-mask-image: linear-gradient(to left, #000 35%, transparent 100%); mask-image: linear-gradient(to left, #000 35%, transparent 100%); }
 @media (max-width: 768px) { .command-top::before { width: 100%; opacity: .14; } .brand-watermark { width: 100%; opacity: .13; } }
 @media print { .brand-watermark { opacity: .12; } }
+.spin-canvas { object-fit: initial; transition: none; }
+.receipt-brand { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.receipt-brand .brand-crest { width: 22px; height: 22px; }
+
+/* Buy & Raise: the submit button under "Your details" wraps its "pay … today" label on phones, and the
+   pinned summary card scrolls inside itself when it is taller than the window, so its button stays reachable. */
+.raise-submit { white-space: normal; height: auto; min-height: 56px; padding: 10px 18px; line-height: 1.25; text-align: center; }
+@media (min-width: 1024px) {
+  .raise-summary { max-height: calc(100vh - var(--header-h, 76px) - 90px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 22px; }
+  .raise-planner.is-kiosk .raise-summary { max-height: calc(92vh - 40px); }
+}

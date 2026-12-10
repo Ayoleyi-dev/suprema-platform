@@ -173,10 +173,10 @@ Push to GitHub, then set **Settings → Pages → Source: GitHub Actions**. The 
 
 ## Brand logo
 
-`public/assets/img/suprema-logo-3d.jpg` is the official 3D sign (web size) and `suprema-crest.png` / `.jpg` is its ram medallion, used for the header, kiosk, footer and favicon. They are generated from the full-resolution original kept in the git-ignored `raw_brand/` folder:
+`public/assets/img/suprema-logo-3d.png` is the official logo (web-optimised) and `suprema-crest.png` / `.jpg` is its ram medallion, used for the header, kiosk, footer and favicon. They are generated from the full-resolution original kept in the git-ignored `raw_brand/` folder:
 
 ```powershell
-python tools\make_brand_assets.py raw_brand\suprema-logo-3d.jpg   # needs Pillow
+python tools\make_brand_assets.py raw_brand\suprema-logo-3d.png   # needs Pillow
 ```
 
 ## Image credits

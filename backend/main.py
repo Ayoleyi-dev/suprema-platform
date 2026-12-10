@@ -8,7 +8,6 @@ Serves the REST API under /api/* and the web app from ../public on the same orig
 from __future__ import annotations
 
 import argparse
-import math
 import secrets
 import sys
 from contextlib import asynccontextmanager
@@ -143,6 +142,7 @@ class StatusIn(Strict):
 class ParticipantIn(Strict):
     name: str = Field(min_length=2, max_length=80)
     address: str = Field(min_length=3, max_length=200)
+    lga: str = Field("", max_length=40)
     remark: str = Field("", max_length=120)
 
     @model_validator(mode="before")
@@ -166,7 +166,7 @@ class OrganiserIn(Strict):
 
 class GroupBuyIn(Strict):
     animal_id: str
-    shares: Literal[2, 4, 6, 8]
+    shares: int = Field(ge=2, le=10)
     participants: list[ParticipantIn]
     organiser: OrganiserIn | None = None
 
@@ -194,6 +194,7 @@ class WholesaleIn(Strict):
     phone: str = Field(min_length=7, max_length=24)
     email: str = Field("", max_length=120)
     delivery_zone: str
+    delivery_address: str = Field("", max_length=200)
     frequency: Literal["One-off", "Weekly", "Bi-weekly", "Monthly"] = "Monthly"
     lines: list[WholesaleLineIn] = Field(min_length=1, max_length=12)
     notes: str = Field("", max_length=300)
@@ -609,11 +610,14 @@ def create_group_buy(body: GroupBuyIn):
         raise HTTPException(status_code=422, detail=f"Please add exactly {body.shares} participants.")
     with db.transaction() as conn:
         meta = db.get_meta(conn)
+        for i, p in enumerate(body.participants):
+            if p.lga and rules.lga_zone(meta, p.lga) is None:
+                raise HTTPException(status_code=422, detail=f"Participant {i + 1}: choose a Lagos LGA from the list.")
         animal = one(conn, "SELECT * FROM animals WHERE id = ?", [body.animal_id], f"Animal {body.animal_id} not found.")
         if animal["status"] != "Available":
             raise HTTPException(status_code=409, detail=f"{animal['id']} {animal['name']} is no longer available for a split.")
         dressing = meta.get("dressing_pct", {}).get(animal["category"], 0.48)
-        per_person = math.ceil(animal["price_ngn"] / body.shares)
+        per_person, organiser_share = rules.split_shares(animal["price_ngn"], body.shares)
         meat_share = rules.round1(animal["weight_kg"] * dressing / body.shares)
 
         code = ""
@@ -625,7 +629,8 @@ def create_group_buy(body: GroupBuyIn):
         org = body.organiser
         gb_id = insert(conn, "group_buys", {
             "code": code, "animal_id": animal["id"], "animal_name": animal["name"], "shares": body.shares,
-            "total_ngn": animal["price_ngn"], "per_person_ngn": per_person, "meat_share_kg": meat_share,
+            "total_ngn": animal["price_ngn"], "per_person_ngn": per_person, "organiser_share_ngn": organiser_share,
+            "meat_share_kg": meat_share,
             "participants": db.dumps([p.model_dump() for p in body.participants]), "status": "Pending",
             "organiser_name": org.name if org else body.participants[0].name, "organiser_phone": org.phone if org else "",
             "organiser_email": org.email if org else "", "created_at": ts, "updated_at": ts,
@@ -691,6 +696,8 @@ def create_wholesale(body: WholesaleIn):
     with db.transaction() as conn:
         meta = db.get_meta(conn)
         zone = zone_lookup(meta, body.delivery_zone)
+        if zone["id"] != "collect" and len(body.delivery_address) < 5:
+            raise HTTPException(status_code=422, detail="Please enter the farm's delivery address.")
         lines = []
         for line in body.lines:
             product = one(conn, "SELECT * FROM agro_products WHERE id = ?", [line.product_id], f"Product {line.product_id} not found.")
@@ -701,7 +708,8 @@ def create_wholesale(body: WholesaleIn):
         ts = db.now_iso()
         inquiry_id = insert(conn, "wholesale_inquiries", {
             "business_name": body.business_name, "contact_name": body.contact_name, "phone": body.phone,
-            "email": body.email, "delivery_zone": zone["id"], "frequency": body.frequency, "lines": db.dumps(lines),
+            "email": body.email, "delivery_zone": zone["id"], "delivery_address": "" if zone["id"] == "collect" else body.delivery_address,
+            "frequency": body.frequency, "lines": db.dumps(lines),
             "items_total_ngn": items_total, "delivery_fee_ngn": zone["fee_ngn"], "est_monthly_ngn": items_total + zone["fee_ngn"],
             "notes": body.notes, "status": "Pending", "created_at": ts, "updated_at": ts,
         })

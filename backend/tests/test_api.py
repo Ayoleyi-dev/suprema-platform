@@ -87,7 +87,7 @@ class ApiTest(unittest.TestCase):
     def test_health_and_bootstrap(self):
         status, h = self.call("GET", "/api/health")
         self.assertEqual(h["status"], "ok")
-        self.assertEqual(h["dataset"], "2026.12.12")
+        self.assertEqual(h["dataset"], "2026.12.13")
         status, b = self.call("GET", "/api/bootstrap")
         self.assertEqual(len(b["animals"]), 11)
         self.assertEqual(len(b["agro_products"]), 9)
@@ -143,7 +143,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.order(item_type="agro", item_id="EQP-101", quantity=50, delivery_zone="collect", customer_address="")[0], 409)
 
     def test_wholesale_adds_up(self):
-        body = {"business_name": "Test Co-op", "contact_name": "Ade", "phone": "0803 555 0102", "delivery_zone": "ikorodu", "frequency": "One-off",
+        body = {"business_name": "Test Co-op", "contact_name": "Ade", "phone": "0803 555 0102", "delivery_zone": "lga-ikorodu",
+                "delivery_address": "5 Ebute Road, Ikorodu", "frequency": "One-off",
                 "lines": [{"product_id": "AGR-001", "units": 50}, {"product_id": "EQP-103", "units": 12}]}
         status, r = self.call("POST", "/api/wholesale", body)
         self.assertEqual(status, 201, r)
@@ -151,7 +152,24 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(inq["items_total_ngn"], 50 * 8000 + 12 * 33440)
         self.assertEqual(inq["est_monthly_ngn"], inq["items_total_ngn"] + inq["delivery_fee_ngn"])
         self.assertEqual(sum(line["line_total_ngn"] for line in inq["lines"]), inq["items_total_ngn"])
+        self.assertEqual(inq["delivery_fee_ngn"], 9000)
         self.assertEqual(self.call("POST", "/api/wholesale", {**body, "lines": [{"product_id": "AGR-001", "units": 5}]})[0], 422)
+        self.assertEqual(self.call("POST", "/api/wholesale", {**body, "delivery_address": ""})[0], 422, "doorstep delivery needs an address")
+        status, r = self.call("POST", "/api/wholesale", {**body, "delivery_zone": "collect", "delivery_address": ""})
+        self.assertEqual((status, r["inquiry"]["delivery_fee_ngn"], r["inquiry"]["delivery_address"]), (201, 0, ""))
+
+    def test_lga_doorstep_fees(self):
+        """Fees come silently from the LGA's tier; older zone ids still work for existing orders."""
+        cases = [("lga-eti-osa", 8000), ("lga-lagos-mainland", 6000), ("lga-apapa", 7000), ("lga-alimosho", 9000), ("lga-epe", 12000)]
+        meta = self.call("GET", "/api/bootstrap")[1]["meta"]
+        self.assertEqual(sum(1 for z in meta["delivery_zones"] if z.get("lga")), 20)
+        for i, (zone, fee) in enumerate(cases):
+            status, r = self.order(item_type="agro", item_id="AGR-001", quantity=1, delivery_zone=zone, customer_address=f"{i} Test Street")
+            self.assertEqual(status, 201, r)
+            self.assertEqual((r["order"]["delivery_fee_ngn"], r["order"]["total_ngn"], r["order"]["delivery_zone_name"]), (fee, 10000 + fee, next(z["name"] for z in meta["delivery_zones"] if z["id"] == zone)))
+        self.assertEqual(self.order(item_type="agro", item_id="AGR-001", delivery_zone="lga-atlantis")[0], 422)
+        self.assertEqual(self.order(item_type="agro", item_id="AGR-001", delivery_zone="lga-ikeja", customer_address="")[0], 422)
+        self.assertEqual(self.order(item_type="agro", item_id="AGR-001", delivery_zone="lekki")[0], 201, "legacy zone ids stay valid")
 
     def test_stock_and_maternity(self):
         status, r = self.call("PATCH", "/api/agro-stock/AGR-001", {"delta": -1, "reason": "Pen A · Farm Worker"})
@@ -179,6 +197,21 @@ class ApiTest(unittest.TestCase):
         status, r = self.call("POST", "/api/group-buys", {"animal_id": "SUP-077", "shares": 2, "participants": legacy})
         self.assertEqual(r["group_buy"]["participants"][0]["remark"], "Hi", "legacy gift_note is accepted")
         self.assertEqual(self.call("POST", "/api/group-buys", {"animal_id": "SUP-041", "shares": 4, "participants": parts[:2]})[0], 422)
+
+    def test_group_buy_any_size_2_to_10(self):
+        def people(n):
+            return [{"name": f"Friend {i}", "address": f"{i} Allen Avenue, Ikeja", "lga": "Ikeja"} for i in range(n)]
+        status, r = self.call("POST", "/api/group-buys", {"animal_id": "SUP-029", "shares": 7, "participants": people(7)})
+        self.assertEqual(status, 201, r)
+        gb = r["group_buy"]
+        self.assertEqual((gb["per_person_ngn"], gb["organiser_share_ngn"]), (42142, 42148))
+        self.assertEqual(gb["per_person_ngn"] * 6 + gb["organiser_share_ngn"], 295000, "the group pays exactly the animal's price")
+        status, r = self.call("POST", "/api/group-buys", {"animal_id": "SUP-041", "shares": 10, "participants": people(10)})
+        self.assertEqual((status, r["group_buy"]["per_person_ngn"], r["group_buy"]["organiser_share_ngn"]), (201, 21000, 21000))
+        for n in (1, 11):
+            self.assertEqual(self.call("POST", "/api/group-buys", {"animal_id": "SUP-063", "shares": n, "participants": people(n)})[0], 422, n)
+        bad = people(3); bad[2]["lga"] = "Atlantis"
+        self.assertEqual(self.call("POST", "/api/group-buys", {"animal_id": "SUP-063", "shares": 3, "participants": bad})[0], 422)
 
     # ---------------------------------------------------------- Buy & Raise
     def test_raise_plan(self):

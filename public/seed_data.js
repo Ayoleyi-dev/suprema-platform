@@ -10,7 +10,7 @@ window.SUPREMA_SEED = {
     "brand": "Suprema Livestock & Genetics",
     "tagline": "Genetics • Livestock • Sports",
     "city": "Lagos, Nigeria",
-    "seed_version": "2026.12.12",
+    "seed_version": "2026.12.13",
     "currency": {
       "base": "NGN",
       "rates": {
@@ -33,37 +33,184 @@ window.SUPREMA_SEED = {
       {
         "id": "lekki",
         "name": "Lekki / Ajah / Sangotedo",
-        "fee_ngn": 8000
+        "fee_ngn": 8000,
+        "legacy": true
       },
       {
         "id": "vi",
         "name": "Victoria Island / Ikoyi",
-        "fee_ngn": 7000
+        "fee_ngn": 7000,
+        "legacy": true
       },
       {
         "id": "ikeja",
         "name": "Ikeja / GRA / Maryland",
-        "fee_ngn": 6000
+        "fee_ngn": 6000,
+        "legacy": true
       },
       {
         "id": "surulere",
         "name": "Surulere / Yaba / Ebute-Metta",
-        "fee_ngn": 6000
+        "fee_ngn": 6000,
+        "legacy": true
       },
       {
         "id": "festac",
         "name": "Festac / Amuwo-Odofin",
-        "fee_ngn": 9000
+        "fee_ngn": 9000,
+        "legacy": true
       },
       {
         "id": "ikorodu",
         "name": "Ikorodu / Ketu / Ojota",
-        "fee_ngn": 9000
+        "fee_ngn": 9000,
+        "legacy": true
       },
       {
         "id": "epe",
         "name": "Epe / Ibeju-Lekki",
+        "fee_ngn": 12000,
+        "legacy": true
+      },
+      {
+        "id": "lga-agege",
+        "name": "Agege LGA",
+        "lga": "Agege",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-ajeromi-ifelodun",
+        "name": "Ajeromi-Ifelodun LGA",
+        "lga": "Ajeromi-Ifelodun",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-alimosho",
+        "name": "Alimosho LGA",
+        "lga": "Alimosho",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-amuwo-odofin",
+        "name": "Amuwo-Odofin LGA",
+        "lga": "Amuwo-Odofin",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-apapa",
+        "name": "Apapa LGA",
+        "lga": "Apapa",
+        "tier": "island",
+        "fee_ngn": 7000
+      },
+      {
+        "id": "lga-badagry",
+        "name": "Badagry LGA",
+        "lga": "Badagry",
+        "tier": "far",
         "fee_ngn": 12000
+      },
+      {
+        "id": "lga-epe",
+        "name": "Epe LGA",
+        "lga": "Epe",
+        "tier": "far",
+        "fee_ngn": 12000
+      },
+      {
+        "id": "lga-eti-osa",
+        "name": "Eti-Osa LGA",
+        "lga": "Eti-Osa",
+        "tier": "lekki",
+        "fee_ngn": 8000
+      },
+      {
+        "id": "lga-ibeju-lekki",
+        "name": "Ibeju-Lekki LGA",
+        "lga": "Ibeju-Lekki",
+        "tier": "far",
+        "fee_ngn": 12000
+      },
+      {
+        "id": "lga-ifako-ijaiye",
+        "name": "Ifako-Ijaiye LGA",
+        "lga": "Ifako-Ijaiye",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-ikeja",
+        "name": "Ikeja LGA",
+        "lga": "Ikeja",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-ikorodu",
+        "name": "Ikorodu LGA",
+        "lga": "Ikorodu",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-kosofe",
+        "name": "Kosofe LGA",
+        "lga": "Kosofe",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-lagos-island",
+        "name": "Lagos Island LGA",
+        "lga": "Lagos Island",
+        "tier": "island",
+        "fee_ngn": 7000
+      },
+      {
+        "id": "lga-lagos-mainland",
+        "name": "Lagos Mainland LGA",
+        "lga": "Lagos Mainland",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-mushin",
+        "name": "Mushin LGA",
+        "lga": "Mushin",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-ojo",
+        "name": "Ojo LGA",
+        "lga": "Ojo",
+        "tier": "outer",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "lga-oshodi-isolo",
+        "name": "Oshodi-Isolo LGA",
+        "lga": "Oshodi-Isolo",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-shomolu",
+        "name": "Shomolu LGA",
+        "lga": "Shomolu",
+        "tier": "central",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "lga-surulere",
+        "name": "Surulere LGA",
+        "lga": "Surulere",
+        "tier": "central",
+        "fee_ngn": 6000
       }
     ],
     "delivery_slots": [
@@ -1063,6 +1210,391 @@ window.SUPREMA_SEED = {
           "duration": "0:18"
         }
       ]
+    },
+    "delivery_tiers": [
+      {
+        "id": "central",
+        "label": "Central / Mainland core",
+        "fee_ngn": 6000
+      },
+      {
+        "id": "island",
+        "label": "Island core",
+        "fee_ngn": 7000
+      },
+      {
+        "id": "lekki",
+        "label": "Island / Lekki corridor",
+        "fee_ngn": 8000
+      },
+      {
+        "id": "outer",
+        "label": "Outer mainland",
+        "fee_ngn": 9000
+      },
+      {
+        "id": "far",
+        "label": "Far corridor",
+        "fee_ngn": 12000
+      }
+    ],
+    "lga_keywords": [
+      [
+        "ibeju",
+        "Ibeju-Lekki"
+      ],
+      [
+        "sangotedo",
+        "Ibeju-Lekki"
+      ],
+      [
+        "bogije",
+        "Ibeju-Lekki"
+      ],
+      [
+        "awoyaya",
+        "Ibeju-Lekki"
+      ],
+      [
+        "lakowe",
+        "Ibeju-Lekki"
+      ],
+      [
+        "eleko",
+        "Ibeju-Lekki"
+      ],
+      [
+        "lagos island",
+        "Lagos Island"
+      ],
+      [
+        "obalende",
+        "Lagos Island"
+      ],
+      [
+        "marina",
+        "Lagos Island"
+      ],
+      [
+        "idumota",
+        "Lagos Island"
+      ],
+      [
+        "broad street",
+        "Lagos Island"
+      ],
+      [
+        "cms",
+        "Lagos Island"
+      ],
+      [
+        "victoria island",
+        "Eti-Osa"
+      ],
+      [
+        "vi",
+        "Eti-Osa"
+      ],
+      [
+        "v.i",
+        "Eti-Osa"
+      ],
+      [
+        "ikoyi",
+        "Eti-Osa"
+      ],
+      [
+        "lekki",
+        "Eti-Osa"
+      ],
+      [
+        "ajah",
+        "Eti-Osa"
+      ],
+      [
+        "oniru",
+        "Eti-Osa"
+      ],
+      [
+        "admiralty",
+        "Eti-Osa"
+      ],
+      [
+        "chevron",
+        "Eti-Osa"
+      ],
+      [
+        "osapa",
+        "Eti-Osa"
+      ],
+      [
+        "ikota",
+        "Eti-Osa"
+      ],
+      [
+        "bourdillon",
+        "Eti-Osa"
+      ],
+      [
+        "banana island",
+        "Eti-Osa"
+      ],
+      [
+        "ebute-metta",
+        "Lagos Mainland"
+      ],
+      [
+        "ebute metta",
+        "Lagos Mainland"
+      ],
+      [
+        "yaba",
+        "Lagos Mainland"
+      ],
+      [
+        "onike",
+        "Lagos Mainland"
+      ],
+      [
+        "akoka",
+        "Lagos Mainland"
+      ],
+      [
+        "sabo",
+        "Lagos Mainland"
+      ],
+      [
+        "herbert macaulay",
+        "Lagos Mainland"
+      ],
+      [
+        "oyingbo",
+        "Lagos Mainland"
+      ],
+      [
+        "surulere",
+        "Surulere"
+      ],
+      [
+        "bode thomas",
+        "Surulere"
+      ],
+      [
+        "ojuelegba",
+        "Surulere"
+      ],
+      [
+        "aguda",
+        "Surulere"
+      ],
+      [
+        "itire",
+        "Surulere"
+      ],
+      [
+        "ikeja",
+        "Ikeja"
+      ],
+      [
+        "gra",
+        "Ikeja"
+      ],
+      [
+        "allen",
+        "Ikeja"
+      ],
+      [
+        "maryland",
+        "Ikeja"
+      ],
+      [
+        "opebi",
+        "Ikeja"
+      ],
+      [
+        "alausa",
+        "Ikeja"
+      ],
+      [
+        "oregun",
+        "Ikeja"
+      ],
+      [
+        "ogba",
+        "Ikeja"
+      ],
+      [
+        "awolowo way",
+        "Ikeja"
+      ],
+      [
+        "festac",
+        "Amuwo-Odofin"
+      ],
+      [
+        "amuwo",
+        "Amuwo-Odofin"
+      ],
+      [
+        "satellite town",
+        "Amuwo-Odofin"
+      ],
+      [
+        "mile 2",
+        "Amuwo-Odofin"
+      ],
+      [
+        "gbagada",
+        "Kosofe"
+      ],
+      [
+        "ogudu",
+        "Kosofe"
+      ],
+      [
+        "ketu",
+        "Kosofe"
+      ],
+      [
+        "ojota",
+        "Kosofe"
+      ],
+      [
+        "oworonshoki",
+        "Kosofe"
+      ],
+      [
+        "mile 12",
+        "Kosofe"
+      ],
+      [
+        "ikosi",
+        "Kosofe"
+      ],
+      [
+        "magodo",
+        "Kosofe"
+      ],
+      [
+        "ikorodu",
+        "Ikorodu"
+      ],
+      [
+        "epe",
+        "Epe"
+      ],
+      [
+        "badagry",
+        "Badagry"
+      ],
+      [
+        "apapa",
+        "Apapa"
+      ],
+      [
+        "mushin",
+        "Mushin"
+      ],
+      [
+        "idi-araba",
+        "Mushin"
+      ],
+      [
+        "idi araba",
+        "Mushin"
+      ],
+      [
+        "shomolu",
+        "Shomolu"
+      ],
+      [
+        "somolu",
+        "Shomolu"
+      ],
+      [
+        "bariga",
+        "Shomolu"
+      ],
+      [
+        "oshodi",
+        "Oshodi-Isolo"
+      ],
+      [
+        "isolo",
+        "Oshodi-Isolo"
+      ],
+      [
+        "ejigbo",
+        "Oshodi-Isolo"
+      ],
+      [
+        "ajao estate",
+        "Oshodi-Isolo"
+      ],
+      [
+        "agege",
+        "Agege"
+      ],
+      [
+        "alimosho",
+        "Alimosho"
+      ],
+      [
+        "egbeda",
+        "Alimosho"
+      ],
+      [
+        "ikotun",
+        "Alimosho"
+      ],
+      [
+        "igando",
+        "Alimosho"
+      ],
+      [
+        "idimu",
+        "Alimosho"
+      ],
+      [
+        "ipaja",
+        "Alimosho"
+      ],
+      [
+        "ifako",
+        "Ifako-Ijaiye"
+      ],
+      [
+        "ijaiye",
+        "Ifako-Ijaiye"
+      ],
+      [
+        "ojokoro",
+        "Ifako-Ijaiye"
+      ],
+      [
+        "ajegunle",
+        "Ajeromi-Ifelodun"
+      ],
+      [
+        "ajeromi",
+        "Ajeromi-Ifelodun"
+      ],
+      [
+        "ojo",
+        "Ojo"
+      ],
+      [
+        "okokomaiko",
+        "Ojo"
+      ],
+      [
+        "lasu",
+        "Ojo"
+      ]
+    ],
+    "group_buy": {
+      "min_shares": 2,
+      "max_shares": 10
     }
   },
   "animals": [
@@ -2835,29 +3367,34 @@ window.SUPREMA_SEED = {
         {
           "name": "Damilola Ojo",
           "address": "Ajose Adeogun St, Victoria Island",
-          "remark": ""
+          "remark": "",
+          "lga": ""
         },
         {
           "name": "Segun Ojo",
           "address": "Allen Avenue, Ikeja",
-          "remark": "Compliments from Damilola"
+          "remark": "Compliments from Damilola",
+          "lga": ""
         },
         {
           "name": "Aunty Bisi",
           "address": "Bode Thomas St, Surulere",
-          "remark": "Compliments from the Ojo family"
+          "remark": "Compliments from the Ojo family",
+          "lga": ""
         },
         {
           "name": "Pastor & Mrs. Ade",
           "address": "Chevron Drive, Lekki",
-          "remark": "Season's greetings from Segun"
+          "remark": "Season's greetings from Segun",
+          "lga": ""
         }
       ],
       "status": "Dispatched",
       "offset_minutes": 1680,
       "organiser_name": "Damilola Ojo",
       "organiser_phone": "0802 555 0119",
-      "organiser_email": "damilola.ojo@example.com"
+      "organiser_email": "damilola.ojo@example.com",
+      "organiser_share_ngn": 87500
     }
   ],
   "ai_bookings": [

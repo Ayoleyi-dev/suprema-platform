@@ -128,7 +128,8 @@ def seed(rebuild: bool = False) -> dict:
             ts = at(g["offset_minutes"])
             _row(conn, "group_buys", {
                 "code": g["code"], "animal_id": g["animal_id"], "animal_name": g["animal_name"], "shares": g["shares"],
-                "total_ngn": g["total_ngn"], "per_person_ngn": g["per_person_ngn"], "meat_share_kg": g["meat_share_kg"],
+                "total_ngn": g["total_ngn"], "per_person_ngn": g["per_person_ngn"],
+                "organiser_share_ngn": g.get("organiser_share_ngn", g["per_person_ngn"]), "meat_share_kg": g["meat_share_kg"],
                 "participants": db.dumps(g["participants"]), "status": g["status"],
                 "organiser_name": g.get("organiser_name", ""), "organiser_phone": g.get("organiser_phone", ""),
                 "organiser_email": g.get("organiser_email", ""), "created_at": ts, "updated_at": ts})

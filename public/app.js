@@ -136,7 +136,7 @@
       (d.orders || []).forEach((o) => {
         if (o.status !== 'Cancelled') touch(o.customer_name, o.customer_phone, '', o.total_ngn, o.created_at, o.order_type === 'hold' ? 'Reserve & Hold' : o.item_type === 'agro' ? 'Agro-Store' : 'Livestock order');
       });
-      (d.group_buys || []).forEach((g) => { if (g.organiser_name) touch(g.organiser_name, g.organiser_phone, g.organiser_email, g.per_person_ngn, g.created_at, 'Share-a-Ram'); });
+      (d.group_buys || []).forEach((g) => { if (g.organiser_name) touch(g.organiser_name, g.organiser_phone, g.organiser_email, g.organiser_share_ngn || g.per_person_ngn, g.created_at, 'Share-a-Ram'); });
       (d.raise_plans || []).forEach((p) => touch(p.customer_name, p.phone, p.email, p.paid_today_ngn, p.created_at, 'Buy & Raise', { raiseSub: p.status !== 'Completed' }));
       (d.sport_bookings || []).forEach((b) => touch(b.name, b.phone, '', b.amount_ngn, b.created_at, 'Sports & Arena'));
       (d.hospitality || []).forEach((h) => touch(h.contact_name, h.phone, h.email, h.est_total_ngn, h.created_at, 'Arena hospitality'));
@@ -155,6 +155,8 @@
       raise_subscribers: rows.filter((c) => c.raise_subscriber).length,
       lifetime_value_ngn: rows.reduce((s, c) => s + c.total_spend_ngn, 0),
     }),
+    /* Everyone pays the price rounded down; the organiser's share absorbs the remainder. */
+    splitShares: (total, shares) => { const per = Math.floor(total / shares); return { per, organiser: total - per * (shares - 1) }; },
     campaignRecipients(rows, audience, channel) {
       let list = rows;
       if (audience === 'vip_gold') list = list.filter((c) => c.tier === 'vip_gold');
@@ -427,11 +429,15 @@
     },
     createGroupBuy(p) {
       const d = this.db;
-      if (![2, 4, 6, 8].includes(p.shares)) throw new AppError('Shares must be 2, 4, 6 or 8.', 422);
+      const gbRule = d.meta.group_buy || { min_shares: 2, max_shares: 10 };
+      if (!Number.isInteger(p.shares) || p.shares < gbRule.min_shares || p.shares > gbRule.max_shares) throw new AppError(`Please check: Shares should be between ${gbRule.min_shares} and ${gbRule.max_shares}`, 422);
       if (!Array.isArray(p.participants) || p.participants.length !== p.shares) throw new AppError(`Please add exactly ${p.shares} participants.`, 422);
       p.participants.forEach((x, i) => {
         if ((x.name || '').trim().length < 2) throw new AppError(`Participant ${i + 1}: please enter a name.`, 422);
         if ((x.address || '').trim().length < 3) throw new AppError(`Participant ${i + 1}: please enter a Lagos address.`, 422);
+      });
+      p.participants.forEach((x, i) => {
+        if (x.lga && !d.meta.delivery_zones.some((z) => z.lga === x.lga)) throw new AppError(`Participant ${i + 1}: choose a Lagos LGA from the list.`, 422);
       });
       const org = p.organiser || null;
       if (org) {
@@ -447,8 +453,9 @@
       while (d.group_buys.some((g) => g.code === code));
       const gb = this.stamp('group_buys', {
         code, animal_id: animal.id, animal_name: animal.name, shares: p.shares, total_ngn: animal.price_ngn,
-        per_person_ngn: Math.ceil(animal.price_ngn / p.shares), meat_share_kg: round1(animal.weight_kg * dressing / p.shares),
-        participants: p.participants.map((x) => ({ name: x.name.trim(), address: x.address.trim(), remark: (x.remark ?? x.gift_note ?? '').trim() })),
+        per_person_ngn: Rules.splitShares(animal.price_ngn, p.shares).per, organiser_share_ngn: Rules.splitShares(animal.price_ngn, p.shares).organiser,
+        meat_share_kg: round1(animal.weight_kg * dressing / p.shares),
+        participants: p.participants.map((x) => ({ name: x.name.trim(), address: x.address.trim(), lga: (x.lga || '').trim(), remark: (x.remark ?? x.gift_note ?? '').trim() })),
         status: 'Pending', organiser_name: org ? org.name.trim() : p.participants[0].name.trim(), organiser_phone: org ? org.phone.trim() : '',
         organiser_email: org ? (org.email || '').trim() : '',
       });
@@ -496,6 +503,8 @@
       validatePerson(p.contact_name, p.phone);
       if ((p.business_name || '').trim().length < 2) throw new AppError('Please enter the farm or business name.', 422);
       const zone = this.zone(p.delivery_zone);
+      const whAddress = (p.delivery_address || '').trim();
+      if (zone.id !== 'collect' && whAddress.length < 5) throw new AppError("Please enter the farm's delivery address.", 422);
       if (!p.lines || !p.lines.length) throw new AppError('Choose at least one product (10+ units).', 422);
       if (!(d.meta.wholesale_frequencies || ['Monthly']).includes(p.frequency || 'Monthly')) throw new AppError('Choose how often we should deliver.', 422);
       const lines = p.lines.map((l) => {
@@ -511,7 +520,7 @@
       const items = lines.reduce((s, l) => s + l.line_total_ngn, 0);
       const inquiry = {
         id, ref: `WHL-${3106 + id}`, business_name: p.business_name.trim(), contact_name: p.contact_name.trim(), phone: p.phone.trim(),
-        email: (p.email || '').trim(), delivery_zone: zone.id, frequency: p.frequency || 'Monthly', lines,
+        email: (p.email || '').trim(), delivery_zone: zone.id, delivery_address: zone.id === 'collect' ? '' : whAddress, frequency: p.frequency || 'Monthly', lines,
         items_total_ngn: items, delivery_fee_ngn: zone.fee_ngn, est_monthly_ngn: items + zone.fee_ngn,
         notes: (p.notes || '').trim(), status: 'Pending', created_at: ts, updated_at: ts,
       };
@@ -746,7 +755,7 @@
     });
     const db = {
       meta: s.meta, animals: s.animals, agro_products: s.agro_products, studs: s.studs, maternity, staff_roles: s.staff_roles,
-      orders, group_buys: stamp(s.group_buys), ai_bookings: ai, wholesale: stamp(s.wholesale), stock_movements,
+      orders, group_buys: stamp(s.group_buys), ai_bookings: ai, wholesale: stamp(s.wholesale, () => ({ delivery_address: '' })), stock_movements,
       raise_plans, sport_bookings, challenges, hospitality, reports, crm_customers, crm_campaigns, seq: {},
     };
     COLLECTIONS.forEach((k) => { db.seq[k] = db[k].length; });
@@ -881,7 +890,8 @@
     if (el.id) div.id = el.id;
     div.setAttribute('role', 'img');
     div.setAttribute('aria-label', el.alt || 'Suprema');
-    div.innerHTML = artSVG(el.dataset.fallback || 'ram', el.dataset.label || el.alt);
+    const alt = el.alt || '';
+    div.innerHTML = artSVG(el.dataset.fallback || 'flock', el.dataset.label || (alt.length <= 28 ? alt : 'Suprema'));
     el.replaceWith(div);
   };
   (window.__imgFailures || []).forEach(window.SupremaImageFallback);
@@ -1204,10 +1214,10 @@
 
   /* Demo helpers: one tap fills realistic Lagos details during a live pitch. */
   const DEMO_PEOPLE = [
-    { name: 'Adaeze Okonkwo', phone: '0803 555 0110', address: '12 Admiralty Way, Lekki Phase 1', zone: 'lekki' },
-    { name: 'Babajide Martins', phone: '0809 555 0123', address: '4 Glover Road, Ikoyi', zone: 'vi' },
-    { name: 'Halima Yusuf', phone: '0812 555 0134', address: '27 Isaac John Street, GRA Ikeja', zone: 'ikeja' },
-    { name: 'Tolulope Adebayo', phone: '0706 555 0145', address: '9 Akerele Street, Surulere', zone: 'surulere' },
+    { name: 'Adaeze Okonkwo', phone: '0803 555 0110', address: '12 Admiralty Way, Lekki Phase 1' },
+    { name: 'Babajide Martins', phone: '0809 555 0123', address: '4 Glover Road, Ikoyi' },
+    { name: 'Halima Yusuf', phone: '0812 555 0134', address: '27 Isaac John Street, GRA Ikeja' },
+    { name: 'Tolulope Adebayo', phone: '0706 555 0145', address: '9 Akerele Street, Surulere' },
   ];
   let demoIndex = 0;
   const nextDemoPerson = () => DEMO_PEOPLE[(demoIndex++) % DEMO_PEOPLE.length];
@@ -1220,6 +1230,8 @@
     { name: 'Pastor Kunle Ade', address: '15 Chevron Drive, Lekki', remark: 'Happy Birthday, Pastor!' },
     { name: 'Zainab Lawal', address: '41 Awolowo Way, Ikeja', remark: '' },
     { name: 'Mama Ronke', address: '6 Herbert Macaulay Way, Yaba', remark: 'With love from Funke' },
+    { name: 'Uncle Segun Bakare', address: '11 Ogudu Road, Gbagada', remark: 'Call before you arrive' },
+    { name: 'Ngozi Eze', address: '2 Festac Town 3rd Avenue', remark: '' },
   ];
   const SAMPLE_ORGANISER = { name: 'Adaeze Okonkwo', phone: '0803 555 0110', email: 'adaeze.okonkwo@example.com' };
 
@@ -1335,27 +1347,28 @@
             <button type="button" class="tag-id" data-action="open-passport" data-id="${a.id}" aria-label="Open digital passport for ${a.id}"><i data-lucide="qr-code"></i>${a.id}</button>
             <button type="button" class="badge badge-glass spin-card-chip" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i>360° View</button>
           </div>
-          <div class="flex flex-col items-end gap-1.5">
+          <div class="flex flex-col items-end gap-1.5 ac-flags">
             ${a.event_ready ? '<span class="badge badge-gold-solid"><i data-lucide="award"></i>Event Ready</span>' : ''}
             ${a.category === 'Rare Goats' ? '<span class="badge badge-glass"><i data-lucide="star"></i>Rare Breed</span>' : ''}
           </div>
         </div>
         <div class="media-foot">
           <span class="weight-pill">${a.weight_kg}<small>kg verified</small></span>
-          <span class="badge badge-glass"><i data-lucide="shield-check"></i>Vet-cleared</span>
+          <span class="badge badge-glass ac-vet"><i data-lucide="shield-check"></i>Vet-cleared</span>
+          <button type="button" class="badge badge-glass spin-card-chip spin-mini" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i>360°</button>
         </div>
         ${reserved ? '<div class="reserved-ribbon"><span>Reserved</span></div>' : ''}
       </div>
-      <div class="p-5 flex-1 flex flex-col">
-        <p class="text-[11px] font-bold tracking-[0.16em] uppercase text-gold-700">${esc(a.breed)} · ${a.age_months} months</p>
-        <h3 class="font-display text-[26px] leading-tight font-semibold text-forest mt-1.5">${esc(a.name)}</h3>
-        <p class="text-sm text-ink-500 mt-2 flex-1">${esc(a.headline)}</p>
-        <div class="mt-5 flex items-end justify-between gap-4 pt-4 border-t border-ivory-300">
+      <div class="p-5 flex-1 flex flex-col ac-body">
+        <p class="text-[11px] font-bold tracking-[0.16em] uppercase text-gold-700 ac-eyebrow">${esc(a.breed)} · ${a.age_months} months</p>
+        <h3 class="font-display text-[26px] leading-tight font-semibold text-forest mt-1.5 ac-title">${esc(a.name)}</h3>
+        <p class="text-sm text-ink-500 mt-2 flex-1 ac-headline">${esc(a.headline)}</p>
+        <div class="mt-5 flex items-end justify-between gap-4 pt-4 border-t border-ivory-300 ac-foot">
           <div>
-            <p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 font-bold">Fixed price</p>
-            ${money(a.price_ngn, 'font-display text-[26px] font-semibold text-forest leading-tight')}
+            <p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 font-bold ac-price-label">Fixed price</p>
+            ${money(a.price_ngn, 'font-display text-[26px] font-semibold text-forest leading-tight ac-price')}
           </div>
-          <span class="btn ${reserved ? 'btn-outline' : 'btn-forest'} btn-sm">${reserved ? 'View details' : 'View &amp; Reserve'}<i data-lucide="arrow-right"></i></span>
+          <span class="btn ${reserved ? 'btn-outline' : 'btn-forest'} btn-sm ac-cta">${reserved ? 'View details' : '<span class="hidden sm:inline">View &amp; Reserve</span><span class="sm:hidden">Inspect / Order</span>'}<i data-lucide="arrow-right"></i></span>
         </div>
       </div>
     </article>`;
@@ -1369,7 +1382,7 @@
     const available = list.filter((a) => a.status === 'Available').length;
     $('#showroom-count').textContent = `${list.length} animal${list.length === 1 ? '' : 's'} shown · ${available} available to reserve now`;
     $('#showroom-grid').innerHTML = list.length ? list.map(animalCard).join('') : `
-      <div class="sm:col-span-2 xl:col-span-3 card p-12 text-center">
+      <div class="col-span-2 xl:col-span-3 card p-8 sm:p-12 text-center">
         <p class="font-display text-2xl text-forest">No animals match those filters</p>
         <p class="text-ink-500 mt-2">Try another weight tier or category.</p>
         <button type="button" class="btn btn-forest mt-6" data-action="reset-filters"><i data-lucide="rotate-ccw"></i>Show all animals</button>
@@ -1468,8 +1481,75 @@
     `<button type="button" role="radio" data-slot="${esc(s)}" aria-checked="${s === selected}"><i data-lucide="clock"></i>${esc(s)}</button>`).join('')}</div>`;
 
   const zoneLabel = (name, fee) => `${name}${fee ? ` · +${fmt(fee)}` : ' · Free'}`;
-  const zoneOptions = (selected, includeCollect = true) => meta().delivery_zones.filter((z) => includeCollect || z.id !== 'collect').map((z) =>
-    `<option value="${z.id}"${z.id === selected ? ' selected' : ''} data-fee="${z.fee_ngn}" data-name="${esc(z.name)}">${esc(zoneLabel(z.name, z.fee_ngn))}</option>`).join('');
+
+  /* ---------- Doorstep delivery anywhere in Lagos, priced silently from the customer's LGA ----------
+     The customer picks Doorstep or Collect, types a street address and (or lets us detect) one of the
+     20 Lagos LGAs. Fees never appear in the list: the LGA's tier fee shows only in the order summary. */
+  const lgaZones = () => meta().delivery_zones.filter((z) => z.lga);
+  const zoneById = (id) => meta().delivery_zones.find((z) => z.id === id) || null;
+  const deliveryZone = (id) => zoneById(id) || { id: '', name: '', fee_ngn: 0, pending: true };
+  const deliveryLabel = (id, name) => (id === 'collect' ? name : String(id).startsWith('lga-') ? `Doorstep Delivery (${name})` : `Delivery · ${name}`);
+  const kwCache = new Map();
+  function detectLga(address) {
+    const text = String(address || '').toLowerCase();
+    if (!text.trim()) return null;
+    for (const [kw, lga] of meta().lga_keywords || []) {
+      let re = kwCache.get(kw);
+      if (!re) { re = new RegExp(`(^|[^a-z0-9])${kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9])`); kwCache.set(kw, re); }
+      if (re.test(text)) return lga;
+    }
+    return null;
+  }
+  const lgaOptions = (byName = false) => '<option value="">Choose your LGA…</option>' +
+    lgaZones().map((z) => `<option value="${esc(byName ? z.lga : z.id)}">${esc(z.lga)}</option>`).join('');
+  function deliveryFields({ mode = 'doorstep', addressName = 'customer_address' } = {}) {
+    return `<div class="delivery-block" data-delivery>
+      <input type="hidden" name="delivery_zone" value="${mode === 'collect' ? 'collect' : ''}">
+      <div class="choice-tiles sm:grid-cols-2" role="radiogroup" aria-label="Delivery or collection">
+        <button type="button" class="choice-tile" role="radio" data-dmode="doorstep" aria-checked="${mode === 'doorstep'}"><span class="choice-icon"><i data-lucide="truck"></i></span><span><span class="font-bold block">Doorstep Delivery</span><span class="choice-sub block">Anywhere in Lagos</span></span></button>
+        <button type="button" class="choice-tile" role="radio" data-dmode="collect" aria-checked="${mode === 'collect'}"><span class="choice-icon"><i data-lucide="store"></i></span><span><span class="font-bold block">Collect at Suprema Front Desk</span><span class="choice-sub block">Free</span></span></button>
+      </div>
+      <div class="delivery-fields" data-doorstep ${mode === 'collect' ? 'hidden' : ''}>
+        <label class="field"><span class="label">Full street address</span><input class="input" name="${addressName}" data-lga-address required minlength="5" maxlength="200" autocomplete="street-address" placeholder="e.g. 12 Admiralty Way, Lekki Phase 1" aria-label="Full street address"></label>
+        <label class="field"><span class="label">Lagos LGA</span><select class="select" name="delivery_lga" data-lga-select required aria-label="Lagos LGA">${lgaOptions()}</select><span class="hint lga-hint" data-lga-hint></span></label>
+      </div>
+    </div>`;
+  }
+  /* Typing a known area picks the LGA automatically, unless the customer has chosen one themselves. */
+  function bindLga(address, select, hint, onChange) {
+    let manual = false;
+    const sync = () => {
+      const lga = detectLga(address.value);
+      const opt = lga && [...select.options].find((o) => o.textContent === lga);
+      if (opt && !manual && select.value !== opt.value) { select.value = opt.value; select.classList.remove('is-invalid'); onChange?.(); }
+      if (hint) hint.textContent = opt && select.value === opt.value ? `Detected from your address: ${lga} LGA` : '';
+    };
+    address.addEventListener('input', sync);
+    select.addEventListener('change', () => { manual = !!select.value; if (hint) hint.textContent = ''; onChange?.(); });
+    return { sync, reset: () => { manual = false; } };
+  }
+  /* Doorstep / collect switch for a form; keeps its hidden delivery_zone field current. */
+  function bindDelivery(form, onChange) {
+    const block = $('[data-delivery]', form);
+    const hidden = $('input[name="delivery_zone"]', block);
+    const select = $('[data-lga-select]', block);
+    const fields = $('[data-doorstep]', block);
+    const update = () => { hidden.value = fields.hidden ? 'collect' : select.value; onChange?.(); };
+    const lga = bindLga($('[data-lga-address]', block), select, $('[data-lga-hint]', block), update);
+    const setMode = (mode) => {
+      $$('[data-dmode]', block).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.dmode === mode)));
+      fields.hidden = mode === 'collect';
+      update();
+    };
+    block.addEventListener('click', (e) => { const t = e.target.closest('[data-dmode]'); if (t) setMode(t.dataset.dmode); });
+    update();
+    return { setMode, sync: lga.sync };
+  }
+  function deliverySummaryLine(zone) {
+    if (zone.id === 'collect') return '<div class="summary-line"><span>Collect at Suprema Front Desk</span><strong>Free</strong></div>';
+    if (zone.pending) return '<div class="summary-line"><span>Doorstep Delivery<small class="summary-note">Choose your LGA to calculate delivery</small></span><strong>—</strong></div>';
+    return `<div class="summary-line"><span>${esc(deliveryLabel(zone.id, zone.name))}<small class="summary-note">Calculated automatically from your LGA</small></span><strong>${moneySum([zone.fee_ngn])}</strong></div>`;
+  }
 
   function openAnimal(id, initialView) {
     const a = findAnimal(id);
@@ -1524,12 +1604,11 @@
               <div data-hold-panel hidden></div>
               <div class="field"><span class="label">Two-hour window</span>${slotPills(ck.slot)}</div>
             </div>
-            <label class="field"><span class="label">Lagos delivery zone</span><select class="select" name="delivery_zone" required aria-label="Delivery zone">${zoneOptions('lekki')}</select></label>
+            <div><p class="label mb-2.5">Delivery</p>${deliveryFields({ mode: 'doorstep' })}</div>
             <div class="grid sm:grid-cols-2 gap-4">
               <label class="field"><span class="label">Full name</span><input class="input" name="customer_name" autocomplete="name" required minlength="2" maxlength="80" placeholder="e.g. Adaeze Okonkwo" aria-label="Full name"></label>
               <label class="field"><span class="label">Phone / WhatsApp</span><input class="input" name="customer_phone" type="tel" autocomplete="tel" required minlength="7" maxlength="24" placeholder="0803 000 0000" aria-label="Phone number"></label>
             </div>
-            <label class="field" data-address-field><span class="label">Delivery address</span><input class="input" name="customer_address" autocomplete="street-address" required minlength="5" maxlength="200" placeholder="House number, street, area" aria-label="Delivery address"></label>
             <label class="field"><span class="label">Notes for the dispatch team <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="Gate code, preferred cuts, landmark…"></label>
             <div class="summary-box" id="checkout-summary"></div>
             <div class="form-error" hidden></div>
@@ -1562,15 +1641,14 @@
     const holdDefault = defaultHoldDate();
     const summary = () => {
       const hold = ck.orderType === 'hold';
-      const zone = meta().delivery_zones.find((z) => z.id === form.delivery_zone.value);
+      const zone = deliveryZone(form.delivery_zone.value);
       const processing = ck.fulfillment === 'processed' ? meta().processing_fee_ngn : 0;
       const total = a.price_ngn + processing + zone.fee_ngn;
       const deposit = hold ? Rules.deposit(meta(), total) : 0;
-      $('[data-address-field]', form).hidden = zone.id === 'collect';
       $('#checkout-summary', form).innerHTML = `
         <div class="summary-line"><span>${esc(a.id)} ${esc(a.name)}</span><strong>${money(a.price_ngn)}</strong></div>
         <div class="summary-line"><span>${ck.fulfillment === 'processed' ? 'Slaughter, cleaning &amp; hygienic packaging' : 'Live delivery handling'}</span><strong>${processing ? money(processing) : 'Included'}</strong></div>
-        <div class="summary-line"><span>Delivery · ${esc(zone.name)}</span><strong>${zone.fee_ngn ? money(zone.fee_ngn) : 'Free'}</strong></div>
+        ${deliverySummaryLine(zone)}
         <div class="summary-total"><span class="font-bold text-forest">Total</span><span class="text-right"><span class="amount">${moneySum([a.price_ngn, processing, zone.fee_ngn])}</span><br>${ngnRef(total)}</span></div>
         ${hold ? `<div class="hold-split"><div><span>Reservation lock today (${rh.deposit_pct}%)</span><strong>${money(deposit, 'text-forest')}</strong></div><div><span>Balance at handover</span><strong>${moneySum([total, -deposit])}</strong></div></div>` : ''}`;
       $('button[type="submit"]', form).innerHTML = hold ? `<i data-lucide="lock-keyhole"></i>Reserve &amp; Hold · lock ${money(deposit)}` : '<i data-lucide="lock"></i>Confirm Order';
@@ -1589,7 +1667,7 @@
       $$('[data-fulfillment] .choice-sub', form)[0].textContent = hold ? 'Handed over live on your deadline' : 'Calm transport in our livestock rig';
       icons(panel);
     };
-    summary();
+    const dl = bindDelivery(form, summary);
     form.addEventListener('click', (e) => {
       const ot = e.target.closest('[data-order-type]');
       if (ot) { ck.orderType = ot.dataset.orderType; $$('[data-order-type]', form).forEach((b) => b.setAttribute('aria-checked', String(b === ot))); syncHold(); summary(); clearFormError(form); }
@@ -1601,12 +1679,11 @@
       if (s) { ck.slot = s.dataset.slot; $$('[data-slot]', form).forEach((b) => b.setAttribute('aria-checked', String(b === s))); }
       if (e.target.closest('[data-action="demo-fill"]')) {
         const p = nextDemoPerson();
-        form.customer_name.value = p.name; form.customer_phone.value = p.phone; form.customer_address.value = p.address; form.delivery_zone.value = p.zone;
-        summary(); clearFormError(form);
+        form.customer_name.value = p.name; form.customer_phone.value = p.phone; form.customer_address.value = p.address;
+        dl.setMode('doorstep'); dl.sync(); summary(); clearFormError(form);
       }
     });
     dateInput.addEventListener('change', () => { if (ck.orderType === 'hold') syncHold(); });
-    form.delivery_zone.addEventListener('change', summary);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!checkForm(form)) return;
@@ -1636,7 +1713,7 @@
     const hold = order.order_type === 'hold';
     const lines = [[order.quantity > 1 ? `${order.item_name} × ${order.quantity}` : `${order.item_id} · ${order.item_name}`, order.unit_price_ngn * order.quantity]];
     if (order.processing_fee_ngn) lines.push(['Slaughter, cleaning & hygienic packaging', order.processing_fee_ngn]);
-    lines.push([`Delivery · ${order.delivery_zone_name}`, order.delivery_fee_ngn]);
+    lines.push([deliveryLabel(order.delivery_zone, order.delivery_zone_name), order.delivery_fee_ngn]);
     const saved = order.discount_pct ? (order.list_unit_price_ngn - order.unit_price_ngn) * order.quantity : 0;
     const fulfilment = order.item_type === 'agro' ? (order.discount_pct ? `Agro-store · ${order.discount_pct}% volume discount` : 'Agro-store retail') : order.fulfillment === 'processed' ? 'Slaughtered, cleaned & packaged' : 'Live delivery';
     const days = hold ? daysBetween(lagosToday(), order.delivery_date) : 0;
@@ -1682,20 +1759,57 @@
   /* ============================================================ GROUP-BUY */
   function groupAnimals() { return showroomAnimals().filter((a) => a.status === 'Available'); }
 
-  function renderGroupBuy() {
-    const list = groupAnimals();
-    if (!list.some((a) => a.id === state.groupBuy.animalId)) state.groupBuy.animalId = list[0]?.id || null;
-    $('#gb-animals').innerHTML = list.length ? list.map((a) => `
+  /* Step 1 list: search (name, breed, tag, category) and category pills narrow the list; the
+     selected animal stays selected (and in the summary bar) even when filtered out of view. */
+  function gbFiltered(list) {
+    const words = String(state.groupBuy.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const cat = state.groupBuy.cat || 'All';
+    return list.filter((a) => matchCategory(a, cat) && words.every((w) => `${a.id} ${a.name} ${a.breed} ${a.category}`.toLowerCase().includes(w)));
+  }
+  function renderGbList() {
+    const all = groupAnimals();
+    const list = gbFiltered(all);
+    $$('#gb-cats [data-gb-cat]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.gbCat === (state.groupBuy.cat || 'All'))));
+    $('#gb-count').textContent = all.length ? `Showing ${list.length} of ${all.length} available` : '';
+    $('#gb-animals').innerHTML = !all.length
+      ? `<div class="p-5 rounded-2xl bg-ivory text-sm text-ink-500 sm:col-span-2">Every showroom animal is currently reserved. Use <strong>Reset Demo Data</strong> in Suprema Command to restock the showroom.</div>`
+      : !list.length
+        ? `<p class="gb-empty sm:col-span-2">No animals match${state.groupBuy.q ? ` “${esc(state.groupBuy.q)}”` : ''}. <button type="button" class="link-forest" data-action="gb-clear-filter">Clear filter</button></p>`
+        : list.map((a) => `
       <button type="button" class="gb-option" role="radio" data-gb-animal="${a.id}" aria-checked="${a.id === state.groupBuy.animalId}">
         <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id)}</span>
         <span class="min-w-0 flex-1"><span class="block font-bold text-forest text-sm leading-tight truncate">${esc(a.name)}</span><span class="block text-xs text-ink-500 mt-0.5">${a.weight_kg}kg · ${money(a.price_ngn, 'font-semibold text-forest')}</span></span>
         <span class="gb-radio"></span>
-      </button>`).join('') : `<div class="p-5 rounded-2xl bg-ivory text-sm text-ink-500">Every showroom animal is currently reserved. Use <strong>Reset Demo Data</strong> in Suprema Command to restock the showroom.</div>`;
-    $$('#gb-shares [data-shares]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.shares) === state.groupBuy.shares)));
+      </button>`).join('');
+    icons($('#gb-animals'));
+  }
+
+  function renderGroupBuy() {
+    const list = groupAnimals();
+    if (!list.some((a) => a.id === state.groupBuy.animalId)) state.groupBuy.animalId = list[0]?.id || null;
+    renderGbList();
+    syncShareControls();
     renderGroupCalc();
     if (!$('#gb-participants').children.length) renderParticipants();
     setGbStep(state.groupBuy.step, false);
     icons($('#gb-animals'));
+  }
+
+  const shareLimits = () => meta().group_buy || { min_shares: 2, max_shares: 10 };
+  function syncShareControls() {
+    const { min_shares: lo, max_shares: hi } = shareLimits();
+    const n = state.groupBuy.shares;
+    $('#gb-share-count').textContent = n;
+    $$('#gb-share-chips [data-shares]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.shares) === n)));
+    $('[data-share-step="-1"]').disabled = n <= lo;
+    $('[data-share-step="1"]').disabled = n >= hi;
+  }
+  function setShares(n) {
+    const { min_shares: lo, max_shares: hi } = shareLimits();
+    const next = Math.min(hi, Math.max(lo, n));
+    if (next === state.groupBuy.shares) return;
+    state.groupBuy.shares = next;
+    syncShareControls(); renderGroupCalc(); renderParticipants();
   }
 
   /* Phones get a guided 2-step wizard; wider screens show both steps side by side. */
@@ -1715,17 +1829,23 @@
     if (scroll && isPhone()) scrollToEl(form);
   }
 
+  /* Live split status above "Who's sharing?" (desktop and phone step 2 alike). */
   function renderGbSummary() {
     const n = groupNumbers();
     const box = $('#gb-summary');
-    if (!n) { box.innerHTML = ''; return; }
+    if (!n) {
+      box.innerHTML = '<p class="gb-sum-empty"><i data-lucide="info"></i>Choose an available animal in step 1 to see your split here.</p>';
+      icons(box);
+      return;
+    }
     box.innerHTML = `<div class="gb-sum-media">${img(n.a.images.profile, n.a.name, n.a.category === 'Rare Goats' ? 'goat' : 'ram', n.a.id)}</div>
       <div class="min-w-0 flex-1">
-        <p class="text-[10.5px] font-bold tracking-[0.1em] uppercase text-gold-700">${esc(n.a.id)} · ${n.a.weight_kg}kg verified</p>
-        <p class="font-display text-xl text-forest font-semibold leading-tight mt-0.5">${esc(n.a.name)}</p>
-        <p class="text-sm text-ink-500 mt-1">${n.shares} shares · ${money(n.per, 'font-bold text-forest')} each · ~${n.meat.toFixed(1)}kg meat</p>
+        <p class="gb-sum-tag">${esc(n.a.id)} · Your split</p>
+        <p class="gb-sum-name">${esc(n.a.name)} <span>· ${n.a.weight_kg}kg</span></p>
+        <p class="gb-sum-price">${money(n.per, 'font-bold text-forest')} <span>/ person × ${n.shares} shares</span></p>
+        <p class="gb-sum-meta">Total ${money(n.a.price_ngn, 'font-semibold text-forest')}${n.organiser !== n.per ? ` · organiser pays ${money(n.organiser, 'font-semibold text-forest')}` : ''} · ≈ ${n.meat.toFixed(1)} kg meat per share</p>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm shrink-0 !px-3 self-start" data-action="gb-back" aria-label="Change animal or shares" title="Change animal or shares"><i data-lucide="pencil"></i></button>`;
+      <button type="button" class="btn btn-ghost btn-sm shrink-0 !px-3 self-start gb-edit" data-action="gb-back" aria-label="Change animal or shares" title="Change animal or shares"><i data-lucide="pencil"></i></button>`;
     icons(box);
   }
 
@@ -1743,19 +1863,22 @@
     if (!a) return null;
     const shares = state.groupBuy.shares;
     const dressing = meta().dressing_pct[a.category] ?? 0.48;
-    return { a, shares, dressing, per: Math.ceil(a.price_ngn / shares), meat: round1(a.weight_kg * dressing / shares) };
+    const split = Rules.splitShares(a.price_ngn, shares);
+    return { a, shares, dressing, per: split.per, organiser: split.organiser, meat: round1(a.weight_kg * dressing / shares) };
   }
 
   function renderGroupCalc() {
     const n = groupNumbers();
     const el = $('#gb-calc');
+    renderGbSummary();
     if (!n) { el.innerHTML = '<p class="font-display text-2xl">No animal selected</p><p class="text-ivory/70 mt-2">Choose an available animal to see the split.</p>'; return; }
     el.innerHTML = `
       <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Live split calculation</p>
       <p class="font-display text-2xl mt-3">${esc(n.a.name)} <span class="text-ivory/50 text-lg">· ${n.a.id}</span></p>
       <div class="mt-4">
         <div class="calc-row"><span class="text-ivory/70">Total price</span>${money(n.a.price_ngn, 'font-bold text-lg')}</div>
-        <div class="calc-row"><span class="text-ivory/70">Exact cost per person</span><span class="text-right">${money(n.per, 'calc-big')}<br><span class="text-xs text-ivory/50">${n.shares} equal shares</span></span></div>
+        <div class="calc-row"><span class="text-ivory/70">Exact cost per person</span><span class="text-right">${money(n.per, 'calc-big')}<br><span class="text-xs text-ivory/50">${n.shares} people sharing</span></span></div>
+        ${n.organiser !== n.per ? `<div class="calc-row"><span class="text-ivory/70">Organiser's share</span><span class="text-right font-bold">${money(n.organiser)}<br><span class="text-xs text-ivory/50 font-normal">covers the ${money(n.organiser - n.per)} rounding, so the group pays exactly ${money(n.a.price_ngn)}</span></span></div>` : ''}
         <div class="calc-row"><span class="text-ivory/70">Est. dressed meat share</span><span class="font-display text-3xl text-ivory">${n.meat.toFixed(1)}<span class="text-base text-ivory/60"> kg each</span></span></div>
       </div>
       <div class="portion-dots" aria-hidden="true">${Array.from({ length: n.shares }, (_, i) => `<span style="animation-delay:${i * 40}ms">${i + 1}</span>`).join('')}</div>
@@ -1770,10 +1893,19 @@
       return `<div class="p-row" style="animation-delay:${i * 30}ms">
         <div class="p-num"><span class="p-num-n">${i + 1}</span><span class="p-num-label">Person ${i + 1}${i === 0 ? ' · Organiser' : ''}</span></div>
         <label class="p-field"><span class="p-label">Name</span><input class="input" name="name" required minlength="2" maxlength="80" placeholder="${i === 0 ? 'Your name (organiser)' : 'Name'}" aria-label="Participant ${i + 1} name" value="${esc(v.name)}"></label>
-        <label class="p-field"><span class="p-label">Delivery address</span><input class="input" name="address" required minlength="3" maxlength="200" placeholder="Lagos delivery address" aria-label="Participant ${i + 1} delivery address" value="${esc(v.address)}"></label>
-        <label class="p-field"><span class="p-label">Remark (optional)</span><input class="input" name="remark" maxlength="120" placeholder="Remark (e.g. Happy Birthday, call at gate)" aria-label="Participant ${i + 1} remark (optional)" value="${esc(v.remark)}"></label>
+        <label class="p-field p-address"><span class="p-label">Delivery address</span><input class="input" name="address" data-lga-address required minlength="3" maxlength="200" placeholder="Street address, e.g. 14 Onike Road, Yaba" aria-label="Participant ${i + 1} delivery address" value="${esc(v.address)}"></label>
+        <label class="p-field p-lga"><span class="p-label">Lagos LGA</span><select class="select" name="lga" data-lga-select required aria-label="Participant ${i + 1} Lagos LGA">${lgaOptions(true)}</select><span class="hint lga-hint" data-lga-hint></span></label>
+        <label class="p-field"><span class="p-label">Remark (optional)</span><input class="input" name="remark" maxlength="120" placeholder="Remark (optional)" title="e.g. Happy Birthday, call at the gate" aria-label="Participant ${i + 1} remark (optional)" value="${esc(v.remark)}"></label>
       </div>`;
     }).join('') + `<div class="flex justify-end"><button type="button" class="btn btn-ghost btn-sm" data-action="gb-sample"><i data-lucide="wand-sparkles"></i>Fill sample Lagos group</button></div>`;
+    // Each person's LGA is picked from their address as they type (delivery is included in the split).
+    $$('.p-row', wrap).forEach((row, i) => {
+      const sel = $('[data-lga-select]', row);
+      if (existing[i]?.lga) sel.value = existing[i].lga;
+      const lga = bindLga($('[data-lga-address]', row), sel, $('[data-lga-hint]', row));
+      if (!sel.value) lga.sync();
+      row.syncLga = lga.sync;
+    });
     icons(wrap);
   }
 
@@ -2038,7 +2170,7 @@
             </div>
             <div data-buy-strip></div>
           </div>
-          <label class="field"><span class="label">Delivery or collection</span><select class="select" name="delivery_zone" aria-label="Delivery zone">${zoneOptions('collect')}</select></label>
+          <div><p class="label mb-2">Delivery</p>${deliveryFields({ mode: 'collect' })}</div>
           <div class="grid gap-4">
             <label class="field sm:max-w-[240px]"><span class="label">Date</span><input class="input" type="date" name="delivery_date" min="${lagosToday()}" value="${addDays(lagosToday(), 1)}" required aria-label="Date"></label>
             <div class="field"><span class="label">Window</span>${slotPills(st.slot)}</div>
@@ -2047,7 +2179,6 @@
             <label class="field"><span class="label">Name / farm</span><input class="input" name="customer_name" required minlength="2" maxlength="80" aria-label="Name or farm"></label>
             <label class="field"><span class="label">Phone</span><input class="input" name="customer_phone" type="tel" required minlength="7" maxlength="24" aria-label="Phone"></label>
           </div>
-          <label class="field" data-address-field hidden><span class="label">Delivery address</span><input class="input" name="customer_address" required minlength="5" maxlength="200" aria-label="Delivery address"></label>
           <div class="summary-box" id="agro-summary"></div>
           <div class="form-error" hidden></div>
           <div class="sheet-cta flex flex-wrap items-center gap-3">
@@ -2061,19 +2192,18 @@
       st.qty = Math.min(max, Math.max(1, parseInt(form.quantity.value, 10) || 1));
       const pct = Rules.volumePct(meta(), st.qty);
       const unit = Rules.volumePrice(p.price_ngn, pct);
-      const zone = meta().delivery_zones.find((z) => z.id === form.delivery_zone.value);
-      $('[data-address-field]', form).hidden = zone.id === 'collect';
+      const zone = deliveryZone(form.delivery_zone.value);
       $('[data-buy-strip]', form).innerHTML = volumeStrip(p, st.qty);
       const market = marketOf(p) * st.qty;
       $('#agro-summary', form).innerHTML = `
         <div class="summary-line"><span>${esc(p.name)} × ${st.qty} @ ${money(unit)}</span><strong>${money(unit * st.qty)}</strong></div>
         ${pct ? `<div class="summary-line"><span>Volume discount (${pct}% off ${money(p.price_ngn)})</span><strong class="!text-[#14653D]">−${money((p.price_ngn - unit) * st.qty)}</strong></div>` : ''}
-        <div class="summary-line"><span>${esc(zone.name)}</span><strong>${zone.fee_ngn ? money(zone.fee_ngn) : 'Free'}</strong></div>
+        ${deliverySummaryLine(zone)}
         <div class="summary-total"><span class="font-bold text-forest">Total</span><span class="amount">${moneySum([unit * st.qty, zone.fee_ngn])}</span></div>
         <p class="text-xs text-[#14653D] font-semibold mt-2 flex items-center gap-1.5"><i data-lucide="trending-down" class="w-4 h-4"></i>${money(market - unit * st.qty)} cheaper than the outside market</p>`;
       icons($('#agro-summary', form));
     };
-    summary();
+    bindDelivery(form, summary);
     form.addEventListener('input', summary);
     form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-qty]');
@@ -2133,11 +2263,11 @@
           <label class="field"><span class="label">Contact person</span><input class="input" name="contact_name" required minlength="2" maxlength="80" aria-label="Contact person"></label>
           <label class="field"><span class="label">Phone / WhatsApp</span><input class="input" name="phone" type="tel" required minlength="7" maxlength="24" aria-label="Phone"></label>
           <label class="field"><span class="label">Email <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="email" type="email" maxlength="120"></label>
-          <label class="field"><span class="label">Delivery zone</span><select class="select" name="delivery_zone" aria-label="Delivery zone">${zoneOptions('ikorodu', false)}</select></label>
           <div class="field"><span class="label">How often?</span>
             <div class="seg w-full grid grid-cols-4" role="radiogroup" aria-label="Frequency">${meta().wholesale_frequencies.map((f) => `<button type="button" role="radio" data-frequency="${f}" aria-checked="${f === st.frequency}" class="justify-center !px-1 !text-[12.5px]">${f}</button>`).join('')}</div>
           </div>
         </div>
+        <div class="mt-5"><p class="label mb-2">Delivery</p>${deliveryFields({ mode: 'doorstep', addressName: 'delivery_address' })}</div>
         <label class="field mt-4"><span class="label">Notes <span class="normal-case tracking-normal font-medium">(optional)</span></span><input class="input" name="notes" maxlength="300" placeholder="Herd size, delivery days, invoicing details…"></label>
         <div class="summary-box mt-6" id="wh-total" aria-live="polite"></div>
         <div class="form-error" hidden></div>
@@ -2165,14 +2295,14 @@
         parts.push(unit * units);
         $('[data-line-total]', row).innerHTML = `${money(unit * units)}<span class="block text-[11px] text-ink-500 font-semibold">${money(unit)} / unit · −${pct}%</span>`;
       });
-      const zone = meta().delivery_zones.find((z) => z.id === form.delivery_zone.value) || { name: '', fee_ngn: 0 };
+      const zone = deliveryZone(form.delivery_zone.value);
       $('#wh-total', form).innerHTML = `
         <div class="summary-line"><span>Items (${parts.length} product${parts.length === 1 ? '' : 's'})</span><strong>${moneySum(parts)}</strong></div>
-        <div class="summary-line"><span>Delivery · ${esc(zone.name)}</span><strong>${moneySum([zone.fee_ngn])}</strong></div>
+        ${deliverySummaryLine(zone)}
         <div class="summary-total"><span class="font-bold text-forest">Estimated total${st.frequency === 'One-off' ? '' : ' per delivery'}</span><span class="amount">${moneySum([...parts, zone.fee_ngn])}</span></div>
         <p class="wh-equation">${moneySum(parts)} items + ${moneySum([zone.fee_ngn])} delivery = <strong>${moneySum([...parts, zone.fee_ngn])}</strong></p>`;
     };
-    recalc();
+    const dl = bindDelivery(form, recalc);
     form.addEventListener('input', recalc);
     form.addEventListener('change', recalc);
     form.addEventListener('click', (e) => {
@@ -2180,7 +2310,7 @@
       if (f) { st.frequency = f.dataset.frequency; $$('[data-frequency]', form).forEach((b) => b.setAttribute('aria-checked', String(b === f))); recalc(); }
       if (e.target.closest('[data-action="demo-fill"]')) {
         form.business_name.value = 'Epe Green Pastures Farm'; form.contact_name.value = 'Mr. Wale Adebanjo'; form.phone.value = '0802 555 0165';
-        form.delivery_zone.value = 'epe'; clearFormError(form); recalc();
+        form.delivery_address.value = 'Km 4 Epe–Ijebu-Ode Road, Epe'; dl.setMode('doorstep'); dl.sync(); clearFormError(form); recalc();
       }
     });
     form.addEventListener('submit', (e) => {
@@ -2193,7 +2323,7 @@
       const v = formValues(form);
       withBusy($('button[type="submit"]', form), async () => {
         try {
-          const res = await Data.createWholesale({ business_name: v.business_name, contact_name: v.contact_name, phone: v.phone, email: v.email, delivery_zone: v.delivery_zone, frequency: st.frequency, lines: chosen, notes: v.notes });
+          const res = await Data.createWholesale({ business_name: v.business_name, contact_name: v.contact_name, phone: v.phone, email: v.email, delivery_zone: v.delivery_zone, delivery_address: v.delivery_zone === 'collect' ? '' : v.delivery_address, frequency: st.frequency, lines: chosen, notes: v.notes });
           await refreshAfterChange();
           const inq = res.inquiry;
           const parts = inq.lines.map((l) => l.line_total_ngn);
@@ -2205,7 +2335,7 @@
               <p class="text-ink-500 mt-3 max-w-md mx-auto">${esc(inq.business_name)}: ${inq.frequency === 'One-off' ? 'one-off delivery' : esc(inq.frequency.toLowerCase()) + ' delivery'} to ${esc(zoneName(inq.delivery_zone))}. Our wholesale desk will call ${esc(inq.phone)} to confirm.</p>
               <div class="summary-box text-left mt-6 max-w-md mx-auto">
                 ${inq.lines.map((l) => `<div class="summary-line"><span>${esc(l.name)} × ${l.units}</span><strong>${money(l.line_total_ngn)}</strong></div>`).join('')}
-                <div class="summary-line"><span>Delivery · ${esc(zoneName(inq.delivery_zone))}</span><strong>${moneySum([inq.delivery_fee_ngn])}</strong></div>
+                <div class="summary-line"><span>${esc(deliveryLabel(inq.delivery_zone, zoneName(inq.delivery_zone)))}</span><strong>${inq.delivery_fee_ngn ? moneySum([inq.delivery_fee_ngn]) : 'Free'}</strong></div>
                 <div class="summary-total"><span class="font-bold text-forest">${inq.frequency === 'One-off' ? 'Estimated total' : 'Per delivery'}</span><span class="amount">${moneySum([...parts, inq.delivery_fee_ngn])}</span></div>
               </div>
               <div class="mt-7 flex justify-center gap-3 flex-wrap"><button type="button" class="btn btn-outline" data-action="goto-mode" data-mode="command"><i data-lucide="layout-dashboard"></i>View in Command</button><button type="button" class="btn btn-forest" data-action="close-modal">Done</button></div>
@@ -3115,12 +3245,13 @@
           </div>
           <div><p class="label mb-2">Collection or delivery</p>
             <div class="kiosk-tiles grid-cols-2" role="radiogroup" aria-label="Handover">
-              <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="collect" aria-checked="true"><i data-lucide="store"></i><span>Collect here<small>Front desk · free</small></span></button>
-              <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="deliver" aria-checked="false"><i data-lucide="map-pin"></i><span>Deliver in Lagos<small>Choose your zone</small></span></button>
+              <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="collect" aria-checked="true"><i data-lucide="store"></i><span>Collect at front desk<small>Suprema · free</small></span></button>
+              <button type="button" class="kiosk-tile" role="radio" data-k="handover" data-v="deliver" aria-checked="false"><i data-lucide="map-pin"></i><span>Doorstep delivery<small>Anywhere in Lagos</small></span></button>
             </div>
             <div class="grid sm:grid-cols-2 gap-3 mt-3" data-delivery-fields hidden>
-              <select class="select" name="delivery_zone" aria-label="Delivery zone">${zoneOptions('lekki', false)}</select>
-              <input class="input" name="customer_address" required minlength="5" maxlength="200" placeholder="Delivery address" aria-label="Delivery address">
+              <input class="input" name="customer_address" data-lga-address required minlength="5" maxlength="200" placeholder="Full street address" aria-label="Full street address">
+              <label class="field"><select class="select" name="delivery_zone" data-lga-select required aria-label="Lagos LGA">${lgaOptions()}</select><span class="hint lga-hint" data-lga-hint></span></label>
+              <p class="kiosk-delivery-line sm:col-span-2" data-kiosk-delivery></p>
             </div>
           </div>
           <div><p class="label mb-2" data-kiosk-when-label>When?</p>
@@ -3157,7 +3288,9 @@
       else gal.innerHTML = img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`);
     });
     const total = () => {
-      const zone = st.handover === 'collect' ? meta().delivery_zones.find((z) => z.id === 'collect') : meta().delivery_zones.find((z) => z.id === form.delivery_zone.value);
+      const zone = st.handover === 'collect' ? zoneById('collect') : deliveryZone(form.delivery_zone.value);
+      $('[data-kiosk-delivery]', form).innerHTML = st.handover === 'collect' ? '' : zone.pending ? 'Choose your LGA: delivery is calculated automatically.'
+        : `${esc(deliveryLabel(zone.id, zone.name))}: <b>${money(zone.fee_ngn)}</b> · calculated automatically from your LGA`;
       const t = a.price_ngn + (st.fulfillment === 'processed' ? meta().processing_fee_ngn : 0) + zone.fee_ngn;
       const btn = $('button[type="submit"]', form);
       btn.innerHTML = st.orderType === 'hold'
@@ -3212,10 +3345,10 @@
       }
       if (e.target.closest('[data-action="demo-fill"]')) {
         const p = nextDemoPerson();
-        form.customer_name.value = p.name; form.customer_phone.value = p.phone; form.customer_address.value = p.address; clearFormError(form);
+        form.customer_name.value = p.name; form.customer_phone.value = p.phone; form.customer_address.value = p.address; kioskLga.sync(); total(); clearFormError(form);
       }
     });
-    form.delivery_zone.addEventListener('change', total);
+    const kioskLga = bindLga(form.customer_address, form.delivery_zone, $('[data-lga-hint]', form), total);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!checkForm(form)) return;
@@ -4997,7 +5130,11 @@
       const gbA = t.closest('[data-gb-animal]');
       if (gbA) { state.groupBuy.animalId = gbA.dataset.gbAnimal; $$('[data-gb-animal]').forEach((b) => b.setAttribute('aria-checked', String(b === gbA))); renderGroupCalc(); clearFormError($('[data-gb-step="1"]')); return; }
       const gbS = t.closest('[data-shares]');
-      if (gbS) { state.groupBuy.shares = Number(gbS.dataset.shares); $$('#gb-shares [data-shares]').forEach((b) => b.setAttribute('aria-checked', String(b === gbS))); renderGroupCalc(); renderParticipants(); return; }
+      if (gbS) { setShares(Number(gbS.dataset.shares)); return; }
+      const gbCat = t.closest('[data-gb-cat]');
+      if (gbCat) { state.groupBuy.cat = gbCat.dataset.gbCat; renderGbList(); return; }
+      const gbStep = t.closest('[data-share-step]');
+      if (gbStep) { setShares(state.groupBuy.shares + Number(gbStep.dataset.shareStep)); return; }
       const feedTab = t.closest('[data-feed]');
       if (feedTab) { state.feedFilter = feedTab.dataset.feed; renderFeed(); return; }
       const st = t.closest('[data-sports-tab]');
@@ -5077,6 +5214,7 @@
           $$('#gb-participants .p-row').forEach((row, i) => {
             const s = SAMPLE_GROUP[i % SAMPLE_GROUP.length];
             $('[name="name"]', row).value = s.name; $('[name="address"]', row).value = s.address; $('[name="remark"]', row).value = s.remark;
+            row.syncLga?.();
           });
           clearFormError($('[data-gb-step="2"]'));
           break;
@@ -5087,6 +5225,7 @@
           clearFormError($('[data-gb-step="1"]'));
           break;
         }
+        case 'gb-clear-filter': state.groupBuy.q = ''; state.groupBuy.cat = 'All'; $('#gb-search').value = ''; renderGbList(); $('#gb-search').focus(); break;
         case 'gb-next': if (gbStepOneOk()) setGbStep(2); break;
         case 'gb-back': setGbStep(1); break;
         case 'gb-new':
@@ -5154,6 +5293,7 @@
       if (t.matches('[data-calc-qty]')) { const n = parseInt(t.value, 10); if (n >= 1) { state.calc.qty = Math.min(500, n); clearTimeout(state.calcTimer); state.calcTimer = setTimeout(() => { renderAgroCalc(); $('[data-calc-qty]')?.focus(); }, 350); } }
       if (t.matches('[data-calc-range]')) { state.calc.qty = Number(t.value); const out = $('[data-calc-qty]'); if (out) out.value = t.value; clearTimeout(state.calcTimer); state.calcTimer = setTimeout(renderAgroCalc, 60); }
       if (t.id === 'lookup-q') { state.lookupQ = t.value; renderLookup(); icons($('#lookup-list')); }
+      if (t.id === 'gb-search') { state.groupBuy.q = t.value; renderGbList(); }
       if (t.id === 'crm-q') { state.crm.q = t.value; renderCrmTable(); }
       if (t.matches('#gb-form [name="organiser_name"]')) {
         const first = $('#gb-participants .p-row [name="name"]');
@@ -5167,6 +5307,7 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.id === 'gb-search') { e.preventDefault(); return; }
       if (e.key === 'Escape') { if (!$('#drawer').hidden) closeDrawer(); else closeModal(); }
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.animal-card[data-action="open-animal"]')) { e.preventDefault(); openAnimal(e.target.dataset.id); }
     });

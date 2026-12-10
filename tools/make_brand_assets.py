@@ -6,6 +6,7 @@ Writes to public/assets/img/:
     suprema-crest.png    circular ram medallion with a transparent surround (header, kiosk, favicon)
     suprema-crest.jpg    the same medallion as a square on the emerald wall (places that need a JPEG)
     suprema-logo-3d.png  the full logo, optimised for the web (About showcase, watermarks)
+    suprema-logo-3d.jpg  the same logo as JPEG, kept for pages cached before the PNG switch
 
 The medallion is found automatically (the first block of gold on the left, before the wordmark),
 so any version of the logo at any size can be processed the same way. Needs Pillow.
@@ -80,7 +81,9 @@ def main() -> None:
     # Flat artwork stays a PNG (crisp lettering); it is only ever scaled down, never up.
     banner = im if im.width <= args.banner_width else im.resize((args.banner_width, round(im.height * args.banner_width / im.width)), Image.LANCZOS)
     banner.save(OUT / "suprema-logo-3d.png", optimize=True)
-    for name in ("suprema-crest.png", "suprema-crest.jpg", "suprema-logo-3d.png"):
+    # Same logo as JPEG under the original file name, so pages cached before the switch to PNG still load it.
+    banner.convert("RGB").save(OUT / "suprema-logo-3d.jpg", quality=90, optimize=True, progressive=True)
+    for name in ("suprema-crest.png", "suprema-crest.jpg", "suprema-logo-3d.png", "suprema-logo-3d.jpg"):
         print(f"wrote {name}: {(OUT / name).stat().st_size // 1024} KB")
 
 

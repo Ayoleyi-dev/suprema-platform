@@ -130,14 +130,14 @@
         <div class="hero relative overflow-hidden bg-forest text-ivory">
           <img src="assets/img/hero-flock.jpg" alt="Suprema rams resting in a clean, shaded pen" class="absolute inset-0 w-full h-full object-cover hero-img" data-fallback="flock" data-label="Suprema Showroom" fetchpriority="high">
           <div class="absolute inset-0 hero-veil"></div>
-          <div class="relative max-w-[1440px] mx-auto px-4 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-12 gap-10 items-center">
+          <div class="hero-inner relative max-w-[1440px] mx-auto px-4 lg:px-8 py-16 lg:py-24 grid lg:grid-cols-12 gap-10 items-center">
             <div class="lg:col-span-7">
               <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Lagos' premium livestock house</p>
               <h1 class="font-display text-[40px] leading-[1.05] sm:text-6xl lg:text-[68px] font-semibold mt-5">
                 Premium livestock.<br><em class="text-gold-400 font-medium">Zero market stress.</em>
               </h1>
               <p class="mt-6 text-lg text-ivory/80 max-w-xl leading-relaxed">
-                Every Suprema animal is healthy, vet-approved, and weighed right in front of you—at affordable fixed prices cheaper than the open market. Buy live or neatly packaged, or let us raise one for you.
+                Every Suprema animal is healthy, vet-approved, and accurately weighed on certified scales—at fixed, affordable prices cheaper than the open market. Order yours live, hygienically processed and packaged, or let us raise one for you.
               </p>
               <div class="mt-9 flex flex-wrap gap-3">
                 <button type="button" class="btn btn-gold btn-lg" data-action="scroll-showroom"><i data-lucide="sparkles"></i>Browse the Showroom</button>
@@ -165,7 +165,7 @@
                   <div class="compare-yes">Healthy &amp; vet-approved</div>
                   <div class="compare-no">No health checks</div>
                   <div class="compare-label"><i data-lucide="scale"></i>Weight</div>
-                  <div class="compare-yes">Weighed right in front of you</div>
+                  <div class="compare-yes">Verified accurate weight (scale proof)</div>
                   <div class="compare-no">Guessed by eye</div>
                   <div class="compare-label"><i data-lucide="tag"></i>Price</div>
                   <div class="compare-yes">Affordable &amp; cheaper than market</div>
@@ -185,7 +185,7 @@
         <div class="max-w-[1440px] mx-auto px-4 lg:px-8">
           <div class="trust-row -mt-10 relative z-10 grid md:grid-cols-3 gap-4">
             <div class="trust-badge"><span class="trust-icon"><i data-lucide="shield-check"></i></span><div><p class="font-semibold">Healthy &amp; vet-approved</p><p class="text-sm text-ink-500">Our vets check every animal and sign it off before sale.</p></div></div>
-            <div class="trust-badge"><span class="trust-icon"><i data-lucide="scale"></i></span><div><p class="font-semibold">Weighed in front of you</p><p class="text-sm text-ink-500">Real scale, real weight, with a photo for your records.</p></div></div>
+            <div class="trust-badge"><span class="trust-icon"><i data-lucide="scale"></i></span><div><p class="font-semibold">Verified accurate weight</p><p class="text-sm text-ink-500">Certified scales with photo proof, whether you order online or in person.</p></div></div>
             <div class="trust-badge"><span class="trust-icon"><i data-lucide="truck"></i></span><div><p class="font-semibold">Clean farm, fast delivery</p><p class="text-sm text-ink-500">Neat packaging and delivery to your door in a 2-hour window.</p></div></div>
           </div>
 
@@ -220,14 +220,14 @@
       <!-- ------------------------------------------------ 2. GROUP-BUY -->
       <div data-tab-panel="groupbuy" hidden>
         <div class="section-hero">
-          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-10 lg:py-11 grid lg:grid-cols-12 gap-8 items-center">
+          <div class="max-w-[1440px] mx-auto px-4 lg:px-8 pt-14 pb-10 lg:pt-16 lg:pb-11 grid lg:grid-cols-12 gap-8 items-center">
             <div class="lg:col-span-7">
               <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · Group-Buy Split Engine</p>
               <h2 class="font-display text-4xl lg:text-5xl font-semibold mt-4 max-w-3xl">Split a premium ram, <em class="text-gold-400 font-medium">fairly and beautifully.</em></h2>
               <p class="mt-4 text-ivory/75 max-w-2xl">Pick an animal, choose how many households are sharing, and we weigh, cut and neatly package equal shares, delivered to each address across Lagos.</p>
             </div>
             <ol class="lg:col-span-5 grid grid-cols-3 gap-3">
-              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">2–8</span><p class="text-sm text-ivory/80 mt-2">households share one vet-certified animal</p></li>
+              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">2–10</span><p class="text-sm text-ivory/80 mt-2">households share one vet-certified animal</p></li>
               <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">=kg</span><p class="text-sm text-ivory/80 mt-2">equal shares, weighed on a calibrated scale</p></li>
               <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">1 link</span><p class="text-sm text-ivory/80 mt-2">WhatsApp invite with each person's exact cost</p></li>
             </ol>
@@ -243,13 +243,24 @@
               <div class="lg:col-span-5 space-y-6 gb-step" data-gb-step="1">
                 <div class="card p-6">
                   <div class="step-head"><span class="step-num">1</span><div><p class="font-semibold">Choose an available animal</p><p class="text-sm text-ink-500">Only unreserved, vet-approved animals can be split.</p></div></div>
-                  <div id="gb-animals" class="mt-4 grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Animal to split"></div>
-                  <div class="step-head mt-5 pt-5 border-t border-ivory-300"><span class="step-num">2</span><div><p class="font-semibold">How many shares?</p><p class="text-sm text-ink-500">Each share is an equal, neatly packed portion.</p></div></div>
-                  <div class="seg seg-lg mt-4" id="gb-shares" role="radiogroup" aria-label="Number of shares">
-                    <button type="button" data-shares="2">2</button>
-                    <button type="button" data-shares="4">4</button>
-                    <button type="button" data-shares="6">6</button>
-                    <button type="button" data-shares="8">8</button>
+                  <div class="gb-filter mt-4">
+                    <label class="search-box"><i data-lucide="search"></i><input type="search" class="input" id="gb-search" placeholder="Search breed, name or ID…" aria-label="Search animals to split" autocomplete="off"></label>
+                    <div class="gb-cats" id="gb-cats" role="radiogroup" aria-label="Category">
+                      <button type="button" role="radio" data-gb-cat="All">All</button><button type="button" role="radio" data-gb-cat="Rams">Rams</button><button type="button" role="radio" data-gb-cat="Rare Goats">Rare Goats</button><button type="button" role="radio" data-gb-cat="Event Ready">Event Ready</button>
+                    </div>
+                    <p class="gb-count" id="gb-count" aria-live="polite"></p>
+                  </div>
+                  <div id="gb-animals" class="gb-animal-list mt-2 grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Animal to split"></div>
+                  <div class="step-head mt-5 pt-5 border-t border-ivory-300"><span class="step-num">2</span><div><p class="font-semibold">How many people are sharing?</p><p class="text-sm text-ink-500">Anywhere from 2 to 10. Each share is an equal, neatly packed portion.</p></div></div>
+                  <div class="share-picker mt-4" id="gb-shares">
+                    <div class="share-stepper" role="group" aria-label="Number of people sharing">
+                      <button type="button" class="qty-btn is-big" data-share-step="-1" aria-label="One person fewer"><i data-lucide="minus"></i></button>
+                      <div class="share-count" aria-live="polite"><b id="gb-share-count">4</b><span>people sharing</span></div>
+                      <button type="button" class="qty-btn is-big" data-share-step="1" aria-label="One more person"><i data-lucide="plus"></i></button>
+                    </div>
+                    <div class="share-chips" id="gb-share-chips" role="radiogroup" aria-label="Quick pick">
+                      <button type="button" role="radio" data-shares="2">2</button><button type="button" role="radio" data-shares="3">3</button><button type="button" role="radio" data-shares="4">4</button><button type="button" role="radio" data-shares="5">5</button><button type="button" role="radio" data-shares="6">6</button><button type="button" role="radio" data-shares="7">7</button><button type="button" role="radio" data-shares="8">8</button><button type="button" role="radio" data-shares="9">9</button><button type="button" role="radio" data-shares="10">10</button>
+                    </div>
                   </div>
                 </div>
                 <div class="calc-card" id="gb-calc" aria-live="polite"></div>
@@ -274,7 +285,7 @@
               </div>
 
               <div class="lg:col-span-7 space-y-6 gb-step" data-gb-step="2">
-                <div class="gb-summary gb-mobile-only" id="gb-summary"></div>
+                <div class="gb-summary" id="gb-summary" aria-live="polite"></div>
                 <div class="card p-6">
                   <div class="step-head"><span class="step-num">4</span><div><p class="font-semibold">Who's sharing?</p><p class="text-sm text-ink-500">One card per share: name, delivery address and an optional remark.</p></div></div>
                   <div id="gb-participants" class="mt-5 space-y-3"></div>
@@ -547,7 +558,7 @@
           <div class="grid lg:grid-cols-12 gap-10 items-start">
             <div class="lg:col-span-5">
               <figure class="brand-showcase">
-                <img src="assets/img/suprema-logo-3d.png" alt="Suprema Livestock &amp; Genetics logo: gold-rimmed ram medallion with a DNA helix beside the SUPREMA wordmark" width="1053" height="602" loading="lazy" decoding="async" data-lb>
+                <img src="assets/img/suprema-logo-3d.png" alt="Suprema Livestock &amp; Genetics logo" width="1053" height="602" decoding="async" data-label="Suprema" data-fallback="flock" data-lb>
                 <figcaption><img src="assets/img/suprema-crest.png" alt="" width="28" height="28" class="brand-crest">Suprema Livestock &amp; Genetics · sister arm Suprema Sports &amp; Arena</figcaption>
               </figure>
               <p class="eyebrow text-gold-300 mt-8"><span class="eyebrow-line"></span>About Suprema &amp; Follow Us</p>
@@ -763,6 +774,16 @@
       </div>
     </section>
   </main>
+
+  <!-- App-style tab bar for the storefront on phones (replaces the top tab strip there) -->
+  <nav class="bottom-nav" aria-label="Storefront sections">
+    <button type="button" data-tab-btn="showroom"><i data-lucide="sparkles"></i><span>Showroom</span></button>
+    <button type="button" data-tab-btn="groupbuy"><i data-lucide="users"></i><span>Share</span></button>
+    <button type="button" data-tab-btn="raise"><i data-lucide="sprout"></i><span>Raise</span></button>
+    <button type="button" data-tab-btn="agro"><i data-lucide="leaf"></i><span>Agro</span></button>
+    <button type="button" data-tab-btn="genetics"><i data-lucide="dna"></i><span>Genetics</span></button>
+    <button type="button" data-tab-btn="sports"><i data-lucide="swords"></i><span>Sports</span></button>
+  </nav>
 
   <!-- ================================================================ FOOTER -->
   <footer class="bg-forest-950 text-ivory/70">

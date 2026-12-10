@@ -4,7 +4,7 @@ A web platform and local backend for **Suprema Livestock & Genetics** and its si
 
 | Mode | Who it's for | What it does |
 |---|---|---|
-| **Customer Storefront** | Buyers, diaspora owners, breeders, fight teams | Showroom with Buy now or **Reserve & Hold (up to 50 days)**, Share-a-Ram (2-step wizard on phones, optional account, remarks), **Buy & Raise** subscriptions (6–24 months), Agro-Store with Retail / Wholesale / Bulk pricing and pro equipment, Genetics & AI, **Ram Fighting & Sports** (fight slots, challenges, visiting-team hospitality, gym + live cam), About & social |
+| **Customer Storefront** | Buyers, diaspora owners, breeders, fight teams | Showroom with Buy now or **Reserve & Hold (up to 50 days)** (2×2 compact grid and a bottom tab bar on phones), **doorstep delivery by Lagos LGA** (address auto-detects the LGA; the fee appears only in the order summary), Share-a-Ram for **2–10 households** (search and category filters, a live split summary, 2-step wizard on phones, optional account, remarks), **Buy & Raise** subscriptions (6–24 months), Agro-Store with Retail / Wholesale / Bulk pricing and pro equipment, Genetics & AI, **Ram Fighting & Sports** (fight slots, challenges, visiting-team hospitality, gym + live cam), About & social |
 | **Reception Kiosk** | Walk-in customers at the front desk | Oversized tablet catalogue, Buy now or Reserve & Hold with a 1–50 day deadline slider, Buy & Raise intake, cashier code + QR, auto-reset |
 | **Suprema Command** | Owner, managers, staff | One-click **View as** Owner / Manager / Supervisor / Receptionist / Geneticist / Farm Worker, each with its own panels and KPIs; live feed with status toggles; staff reports routed up the chain with Mark Reviewed; **CRM & Loyalty** (VIP Gold / Loyal Silver tiers, seasonal gift campaigns) |
 
@@ -55,7 +55,7 @@ On load, `public/app.js` pings `/api/health`:
 ## Suggested 8-minute demo run-of-show
 
 1. **Showroom:** read the plain-English hero and *The Suprema Difference* table. Open **SUP-014**, flip *Full Profile → Face & Horns → Scale Proof*, then **360° View** (real footage preview). Choose **Reserve & Hold**, tap *Christmas eve*, **Demo autofill**, and confirm: the receipt shows the 20% lock and the balance due on the day.
-2. **Share-a-Ram** on a phone: Step 1 animal + 6 shares + organiser (**Demo autofill organiser** ticks *Save my details*), **Next**, Step 2 shows the animal's photo; **Fill sample Lagos group** (with remarks) and **Create Shareable WhatsApp Split**.
+2. **Share-a-Ram** on a phone: Step 1 search or filter, pick an animal, choose any share count from 2 to 10, add the organiser (**Demo autofill organiser** ticks *Save my details*), **Next**, Step 2 shows the animal's photo; **Fill sample Lagos group** (with remarks) and **Create Shareable WhatsApp Split**.
 3. **Buy & Raise:** pick *Young Exotic Goat*, *18 months*, *Champion Care*; the ready date and projected weight update live. **Demo autofill** and start the plan.
 4. **Agro-Store:** watch the ₦40,000 bar get slashed and ₦10,000 lock in with *SAVE ₦30,000 (75% CHEAPER)*. Switch **Retail → Wholesale → Bulk**, drag the **Buy More, Save More** slider, and show the four pro equipment items. Switch to **GBP**: every price converts and totals still add up.
 5. **Ram Fighting & Sports** (sister arm): check heavyweight slots (1 left), enter a ram, then try again to show *class full*; **Issue a Challenge** to *Dahomey Thunder*; book a Ghana/Togo team's stabling; **Gym & Live Cam** → **Book Gym & Fitness Session**.
@@ -117,7 +117,7 @@ start.ps1 / start.cmd   one-command launcher
 
 Interactive docs: **http://localhost:8000/docs**.
 
-Business rules enforced server-side (and mirrored in static mode): one reservation per animal (409 on a double-booking), stock can't go negative, AI sessions can't exceed banked straws, delivery dates can't be in the past, valid delivery windows and Lagos zones, and delivery fees and the ₦15,000 processing fee are computed by the server. Also: Reserve & Hold deadlines of 1–50 days with a 20% lock (rounded up to ₦1,000), automatic volume discounts (5–9: 5%, 10–49: 12%, 50+: 20%), fight-class capacity and seat limits, and loyalty tiers (VIP Gold ₦500k+, Loyal Silver ₦200k+).
+Business rules enforced server-side (and mirrored in static mode): one reservation per animal (409 on a double-booking), stock can't go negative, AI sessions can't exceed banked straws, delivery dates can't be in the past, valid delivery windows and Lagos LGAs (20 LGAs in five silent fee tiers, ₦6,000–₦12,000; seeded orders keep their original zones), Share-a-Ram splits of 2–10 shares with the rounding remainder on the organiser's share, and delivery fees and the ₦15,000 processing fee are computed by the server. Also: Reserve & Hold deadlines of 1–50 days with a 20% lock (rounded up to ₦1,000), automatic volume discounts (5–9: 5%, 10–49: 12%, 50+: 20%), fight-class capacity and seat limits, and loyalty tiers (VIP Gold ₦500k+, Loyal Silver ₦200k+).
 
 A database created by an older dataset version (`meta.seed_version`) is rebuilt automatically when the server starts, so an old `suprema.db` never serves half-upgraded data.
 

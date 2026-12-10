@@ -69,6 +69,17 @@ def raise_quote(meta: dict, starter_id: str, plan_id: str, months: int) -> dict 
     }
 
 
+def split_shares(total_ngn: int, shares: int) -> tuple[int, int]:
+    """Share-a-Ram: everyone pays the price rounded down to the naira; the organiser's share
+    absorbs the remainder, so the group never pays more than the animal costs."""
+    per_person = total_ngn // shares
+    return per_person, total_ngn - per_person * (shares - 1)
+
+
+def lga_zone(meta: dict, lga: str) -> dict | None:
+    return next((z for z in meta.get("delivery_zones", []) if z.get("lga") == lga), None)
+
+
 # -------------------------------------------------------------------- sports
 
 def weight_class_for(meta: dict, kg: float) -> dict | None:
@@ -163,8 +174,8 @@ def aggregate_crm(meta: dict, d: dict) -> list[dict]:
                   "Reserve & Hold" if o.get("order_type") == "hold" else ("Agro-Store" if o["item_type"] == "agro" else "Livestock order"))
     for g in d.get("group_buys", []):
         if g.get("organiser_name"):
-            touch(g["organiser_name"], g.get("organiser_phone", ""), g.get("organiser_email", ""), g["per_person_ngn"],
-                  g["created_at"], "Share-a-Ram")
+            touch(g["organiser_name"], g.get("organiser_phone", ""), g.get("organiser_email", ""),
+                  g.get("organiser_share_ngn") or g["per_person_ngn"], g["created_at"], "Share-a-Ram")
     for p in d.get("raise_plans", []):
         touch(p["customer_name"], p["phone"], p["email"], p["paid_today_ngn"], p["created_at"], "Buy & Raise",
               raise_sub=p["status"] != "Completed")

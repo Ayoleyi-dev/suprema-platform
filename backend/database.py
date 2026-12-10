@@ -372,6 +372,7 @@ def transaction() -> Iterator[sqlite3.Connection]:
 # Columns added after the first release; ALTERed into databases created before them.
 MIGRATIONS = {
     "wholesale_inquiries": {
+        "delivery_address": "TEXT NOT NULL DEFAULT ''",
         "items_total_ngn": "INTEGER NOT NULL DEFAULT 0",
         "delivery_fee_ngn": "INTEGER NOT NULL DEFAULT 0",
     },
@@ -382,6 +383,7 @@ MIGRATIONS = {
         "list_unit_price_ngn": "INTEGER NOT NULL DEFAULT 0",
     },
     "group_buys": {
+        "organiser_share_ngn": "INTEGER NOT NULL DEFAULT 0",
         "organiser_name": "TEXT NOT NULL DEFAULT ''",
         "organiser_phone": "TEXT NOT NULL DEFAULT ''",
         "organiser_email": "TEXT NOT NULL DEFAULT ''",

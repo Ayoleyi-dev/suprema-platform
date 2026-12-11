@@ -48,6 +48,9 @@ async def lifespan(_app: FastAPI):
     yield
 
 
+# Share links open the public demo; the web app rewrites them to the laptop's Wi-Fi address when it can.
+PUBLIC_SITE = "https://ayoleyi-dev.github.io/suprema-platform/"
+
 app = FastAPI(
     title="Suprema Livestock & Genetics API",
     version="2.0.0",
@@ -639,7 +642,7 @@ def create_group_buy(body: GroupBuyIn):
             upsert_account(conn, org.name, org.phone, org.email, ts)
         conn.execute("UPDATE animals SET status = 'Reserved', reserved_by = ? WHERE id = ?", [code, animal["id"]])
         group_buy = db.row_to_dict(conn.execute("SELECT * FROM group_buys WHERE id = ?", [gb_id]).fetchone())
-        return {"group_buy": group_buy, "share_url": f"https://suprema.ng/split/{code}",
+        return {"group_buy": group_buy, "share_url": f"{PUBLIC_SITE}#/split/{code}",
                 "account_saved": bool(org and org.save_account), "metrics": compute_metrics(conn)}
 
 

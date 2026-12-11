@@ -461,7 +461,7 @@
       });
       if (org && org.save_account) this.upsertAccount(gb.organiser_name, gb.organiser_phone, gb.organiser_email, gb.created_at);
       animal.status = 'Reserved'; animal.reserved_by = code;
-      return this.commit({ group_buy: gb, share_url: `https://suprema.ng/split/${code}`, account_saved: !!(org && org.save_account) });
+      return this.commit({ group_buy: gb, share_url: siteLink(`split/${code}`), account_saved: !!(org && org.save_account) });
     },
     upsertAccount(name, phone, email, ts) {
       const key = Rules.phoneKey(phone);
@@ -1072,6 +1072,17 @@
     return bagSVG({ aria: p.name, bag: '#1F5A3C', shade: '#0F3323', label: '#F9F8F4', accent: '#C89B3C', ink: '#0D2B1D', chipInk: '#0D2B1D', line1: 'CONDITIONING', line2: 'FINISHING FEED' });
   }
 
+  /* QR codes and share links open this demo itself: the laptop's address when phones are on the
+     same Wi-Fi (start.ps1 -Lan), otherwise the public copy, because a phone can't open localhost or a file. */
+  const PUBLIC_SITE = 'https://ayoleyi-dev.github.io/suprema-platform/';
+  function siteBase() {
+    const { protocol, hostname, origin, pathname } = location;
+    const local = !/^https?:$/.test(protocol) || ['localhost', '127.0.0.1', '[::1]', ''].includes(hostname);
+    return local ? PUBLIC_SITE : origin + pathname.replace(/index\.html$/, '');
+  }
+  const siteLink = (path) => `${siteBase()}#/${path}`;
+  const shortLink = (path) => siteLink(path).replace(/^https?:\/\//, '');
+
   function qrSVG(text, px = 148) {
     if (!window.qrcode) {
       return `<svg width="${px}" height="${px}" viewBox="0 0 10 10" role="img" aria-label="QR code unavailable"><rect width="10" height="10" fill="#fff"/><text x="5" y="5.4" font-size="1" text-anchor="middle" fill="#0D2B1D">${esc(text)}</text></svg>`;
@@ -1080,10 +1091,12 @@
     qr.addData(text);
     qr.make();
     const n = qr.getModuleCount();
-    const q = 4;
+    const q = 2;
+    const units = n + 2 * q;
+    const size = Math.max(3, Math.round(px / units)) * units; // whole screen pixels per square keeps edges sharp for cameras
     let d = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
-    return `<svg width="${px}" height="${px}" viewBox="0 0 ${n + 2 * q} ${n + 2 * q}" shape-rendering="crispEdges" role="img" aria-label="QR code for ${esc(text)}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0D2B1D"/></svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 ${units} ${units}" shape-rendering="crispEdges" role="img" aria-label="QR code for ${esc(text)}"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0D2B1D"/></svg>`;
   }
 
   /* ========================================================= UI PRIMITIVES */
@@ -1307,7 +1320,47 @@
     strip.scrollBy({ left: delta, behavior: 'smooth' });
   }
 
+  /* Scanned QR codes and shared links land here. Records made on another device in the online
+     demo (each browser keeps its own) get a clear note instead of an error. */
+  const DEEP_LINK = /^#\/(passport|order|ticket|split)\/([^/?#]+)/i;
+  function openDeepLink(kind, id) {
+    const same = (x) => String(x || '').toLowerCase() === id.toLowerCase();
+    if (kind === 'passport') return openPassport(id.toUpperCase());
+    const found = kind === 'order' ? state.data.orders.find((o) => same(o.ref))
+      : kind === 'ticket' ? state.data.sport_bookings.find((b) => same(b.ref))
+        : state.data.group_buys.find((g) => same(g.code));
+    if (found && kind === 'order') return showReceipt(found);
+    if (found && kind === 'ticket') return sportsConfirm(found);
+    if (found) {
+      state.lastSplit = { group_buy: found, account_saved: false };
+      renderSplitResult();
+      requestAnimationFrame(() => $('#gb-result').scrollIntoView({ block: 'start' }));
+      return undefined;
+    }
+    const what = { order: 'receipt', ticket: 'arena ticket', split: 'Share-a-Ram split' }[kind];
+    openModal(`<div class="p-7 sm:p-9 text-center">
+      <div class="success-ring !w-20 !h-20"><i data-lucide="qr-code"></i></div>
+      <p class="eyebrow text-gold-700 mt-6 justify-center"><span class="eyebrow-line"></span>Suprema ${esc(what)}<span class="eyebrow-line"></span></p>
+      <h3 id="modal-title" class="font-display text-4xl text-forest mt-2 break-all">${esc(id.toUpperCase())}</h3>
+      <p class="text-ink-500 mt-4 max-w-sm mx-auto">This ${esc(what)} was created on another device. In this online demo each device keeps its own records; on the live Suprema system every phone and the front desk see the same record the moment the code is scanned.</p>
+      <div class="mt-7 flex justify-center gap-3 flex-wrap"><button type="button" class="btn btn-forest" data-action="close-modal"><i data-lucide="sparkles"></i>Browse Suprema</button></div>
+    </div>`, { size: 'sm' });
+    return undefined;
+  }
+
   function applyRoute() {
+    const deep = location.hash.match(DEEP_LINK);
+    if (deep) {
+      const kind = deep[1].toLowerCase();
+      const id = decodeURIComponent(deep[2]);
+      const isStud = kind === 'passport' && state.data.studs.some((st) => st.id.toLowerCase() === id.toLowerCase());
+      const tab = { passport: isStud ? 'genetics' : 'showroom', order: 'showroom', ticket: 'sports', split: 'groupbuy' }[kind];
+      try { history.replaceState(null, '', `#/storefront/${tab}`); } catch (e) { /* the route below still lands */ }
+      if (location.hash !== `#/storefront/${tab}`) { location.hash = `#/storefront/${tab}`; return; }
+      applyRoute();
+      openDeepLink(kind, id);
+      return;
+    }
     const { mode, tab } = parseHash();
     const modeChanged = mode !== state.mode;
     const tabChanged = tab !== state.tab;
@@ -1572,10 +1625,10 @@
             <button type="button" role="tab" data-view="spin" aria-selected="false"><i data-lucide="rotate-3d"></i>360° View</button>
           </div>
           <dl class="fact-grid mt-5">${facts.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-          <div class="mt-4 p-4 rounded-2xl bg-white border border-ivory-300 flex items-center gap-4">
-            <div class="qr-frame !p-1.5 !shadow-none border border-ivory-300">${qrSVG('https://suprema.ng/passport/' + a.id, 72)}</div>
-            <div class="flex-1 text-sm"><p class="font-bold text-forest">Digital Animal Passport</p><p class="text-ink-500">Lineage, weight history and full vaccination log, scannable at delivery.</p></div>
-            <button type="button" class="btn btn-outline btn-sm" data-action="open-passport" data-id="${a.id}">Open</button>
+          <div class="mt-4 p-4 rounded-2xl bg-white border border-ivory-300 flex flex-wrap items-center gap-4">
+            <div class="qr-frame !p-1.5 !shadow-none border border-ivory-300">${qrSVG(siteLink('passport/' + a.id), 92)}</div>
+            <div class="flex-1 min-w-[140px] text-sm"><p class="font-bold text-forest">Digital Animal Passport</p><p class="text-ink-500">Lineage, weight history and full vaccination log. Scan it with your phone camera.</p></div>
+            <button type="button" class="btn btn-outline btn-sm basis-full sm:basis-auto justify-center" data-action="open-passport" data-id="${a.id}">Open passport</button>
           </div>
         </div></div>
         <div class="p-5 sm:p-7 lg:p-9">
@@ -1738,7 +1791,7 @@
               <dt>Address</dt><dd>${esc(order.customer_address || order.delivery_zone_name)}</dd>
               ${a ? `<dt>Vet certificate</dt><dd>${esc(a.vet.certificate)} · ${esc(a.vet.by)}</dd>` : ''}
             </dl>
-            <div class="text-center"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG('https://suprema.ng/order/' + order.ref, 112)}</div><p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 mt-2 font-bold">Scan at handover</p></div>
+            <div class="text-center"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG(siteLink('order/' + order.ref), 120)}</div><p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 mt-2 font-bold">Scan at handover</p></div>
           </div>
           <div class="summary-box mt-6">
             ${lines.map(([k, v]) => `<div class="summary-line"><span>${esc(k)}</span><strong>${v ? money(v) : 'Free'}</strong></div>`).join('')}
@@ -1929,8 +1982,9 @@
     const res = state.lastSplit;
     if (!res) { box.hidden = true; box.innerHTML = ''; return; }
     const gb = res.group_buy;
-    const msg = whatsappMessage(gb, res.share_url);
-    const display = res.share_url.replace(/^https?:\/\//, '');
+    const shareUrl = siteLink(`split/${gb.code}`);
+    const msg = whatsappMessage(gb, shareUrl);
+    const display = shortLink(`split/${gb.code}`);
     box.hidden = false;
     box.innerHTML = `
       <div class="card p-6 border-[rgba(200,155,60,.5)]">
@@ -1943,7 +1997,7 @@
           </div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="gb-new"><i data-lucide="plus"></i>Start another split</button>
         </div>
-        <div class="split-link mt-5"><i data-lucide="link" class="w-4 h-4 shrink-0"></i><code>${esc(display)}</code><button type="button" class="btn btn-gold btn-sm" data-action="copy" data-copy="${esc(res.share_url)}"><i data-lucide="copy"></i>Copy link</button></div>
+        <div class="split-link mt-5"><i data-lucide="link" class="w-4 h-4 shrink-0"></i><code>${esc(display)}</code><button type="button" class="btn btn-gold btn-sm" data-action="copy" data-copy="${esc(shareUrl)}"><i data-lucide="copy"></i>Copy link</button></div>
         <p class="label mt-6 mb-2">WhatsApp invite preview</p>
         <div class="wa-frame"><div class="wa-bubble">${esc(msg).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')}<span class="wa-meta">${fmtTime(gb.created_at)}<i data-lucide="check-check"></i></span></div></div>
         <div class="mt-5 flex flex-wrap gap-3">
@@ -2148,6 +2202,8 @@
     icons($('#agro-calc'));
   }
 
+  const restockTitle = (f) => (f === 'One-off' ? 'Request a Bulk Order' : `Request ${f} Auto-Restock`);
+
   function openAgroBuy(id, initialQty = 1) {
     const p = findProduct(id);
     if (!p) return;
@@ -2203,7 +2259,7 @@
         <p class="text-xs text-[#14653D] font-semibold mt-2 flex items-center gap-1.5"><i data-lucide="trending-down" class="w-4 h-4"></i>${money(market - unit * st.qty)} cheaper than the outside market</p>`;
       icons($('#agro-summary', form));
     };
-    bindDelivery(form, summary);
+    const dl = bindDelivery(form, summary);
     form.addEventListener('input', summary);
     form.addEventListener('click', (e) => {
       const q = e.target.closest('[data-qty]');
@@ -2213,10 +2269,10 @@
       if (e.target.closest('[data-action="demo-fill"]')) {
         const d = nextDemoPerson();
         form.customer_name.value = d.name; form.customer_phone.value = d.phone; form.customer_address.value = d.address;
+        dl.sync(); summary();
         clearFormError(form);
       }
     });
-    form.delivery_zone.addEventListener('change', summary);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!checkForm(form)) return;
@@ -2252,7 +2308,7 @@
     const body = openModal(`
       <form id="wh-form" class="p-6 sm:p-9" novalidate>
         <p class="eyebrow text-gold-700"><span class="eyebrow-line"></span>Wholesale &amp; Bulk · 10+ units</p>
-        <h3 id="modal-title" class="font-display text-3xl sm:text-4xl font-semibold text-forest mt-2">${st.frequency === 'One-off' ? 'Request a Bulk Order' : 'Request Monthly Auto-Restock'}</h3>
+        <h3 id="modal-title" class="font-display text-3xl sm:text-4xl font-semibold text-forest mt-2">${restockTitle(st.frequency)}</h3>
         <p class="text-ink-500 mt-2">Tick products and set units. 10–49 units get 12% off, 50+ get 20% off, and our fleet delivers on your schedule.</p>
         <div class="mt-6 space-y-2" id="wh-lines">
           ${section('Nutrition, meds &amp; breeding', products.filter((p) => p.section !== 'equipment'))}
@@ -2307,7 +2363,7 @@
     form.addEventListener('change', recalc);
     form.addEventListener('click', (e) => {
       const f = e.target.closest('[data-frequency]');
-      if (f) { st.frequency = f.dataset.frequency; $$('[data-frequency]', form).forEach((b) => b.setAttribute('aria-checked', String(b === f))); recalc(); }
+      if (f) { st.frequency = f.dataset.frequency; $$('[data-frequency]', form).forEach((b) => b.setAttribute('aria-checked', String(b === f))); $('#modal-title').textContent = restockTitle(st.frequency); recalc(); }
       if (e.target.closest('[data-action="demo-fill"]')) {
         form.business_name.value = 'Epe Green Pastures Farm'; form.contact_name.value = 'Mr. Wale Adebanjo'; form.phone.value = '0802 555 0165';
         form.delivery_address.value = 'Km 4 Epe–Ijebu-Ode Road, Epe'; dl.setMode('doorstep'); dl.sync(); clearFormError(form); recalc();
@@ -2864,10 +2920,7 @@
           <span class="sp-left">${sl.left === 0 ? 'Full' : `${sl.left} of ${sl.capacity} slots left`}</span>
         </button>`;
       }).join('')}</div>
-      ${(() => {
-        const c = classById(state.sports.classId); const sl = classSlots(ev, c.id);
-        return `<div class="sp-verdict ${sl.left === 0 ? 'is-full' : sl.left <= 2 ? 'is-low' : ''}"><i data-lucide="${sl.left ? 'circle-check' : 'circle-x'}"></i><span>${sl.left ? `<b>${sl.left} ${c.label} slot${sl.left === 1 ? '' : 's'} left</b> for ${esc(ev.name)} on ${fmtDate(ev.date, { weekday: 'short', day: 'numeric', month: 'short' })}.` : `<b>${c.label} is full</b> for this event. Try another date.`}</span></div>`;
-      })()}
+      ${spVerdict(ev)}
       <div class="sp-seats">${sportsMeta().seat_tiers.map((t) => { const sl = seatSlots(ev, t.id); return `<div><span class="text-xs text-ink-500">${esc(t.label)} · ${money(t.price_ngn)}</span><b class="num">${sl.left}</b><span class="text-xs text-ink-500">seats left</span></div>`; }).join('')}</div>`
       : '<p class="text-ink-500">No upcoming events. New fight nights are announced on @SupremaSportsArena.</p>';
     $('#sp-event-line').textContent = ev ? `${ev.name} · ${fmtDate(ev.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${ev.venue}` : 'No upcoming events';
@@ -2918,6 +2971,11 @@
   }
 
   /* The booking form is rendered once (in index.html) so live re-renders never wipe typing. */
+  function spVerdict(ev) {
+    const c = classById(state.sports.classId); const sl = classSlots(ev, c.id);
+    return `<div class="sp-verdict ${sl.left === 0 ? 'is-full' : sl.left <= 2 ? 'is-low' : ''}"><i data-lucide="${sl.left ? 'circle-check' : 'circle-x'}"></i><span>${sl.left ? `<b>${sl.left} ${c.label} slot${sl.left === 1 ? '' : 's'} left</b> for ${esc(ev.name)} on ${fmtDate(ev.date, { weekday: 'short', day: 'numeric', month: 'short' })}.` : `<b>${c.label} is full</b> for this event. Try another date.`}</span></div>`;
+  }
+
   function updateSportsSummary() {
     const form = $('#sp-form');
     const ev = sportsMeta().events.find((e) => e.id === state.sports.eventId);
@@ -2935,7 +2993,12 @@
         const sl = classSlots(ev, cls.id);
         hint.innerHTML = `Weighs in as <b>${esc(cls.label)}</b> (${esc(cls.range)}) · ${sl.left ? `${sl.left} slot${sl.left === 1 ? '' : 's'} left` : 'class full'}`;
         hint.className = 'hint ' + (sl.left ? 'text-[#14653D]' : 'text-[#9A3412]');
-        if (state.sports.classId !== cls.id) { state.sports.classId = cls.id; $$('[data-sp-class]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.spClass === cls.id))); }
+        if (state.sports.classId !== cls.id) {
+          state.sports.classId = cls.id;
+          $$('[data-sp-class]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.spClass === cls.id)));
+          const verdict = $('.sp-verdict');
+          if (verdict) { verdict.outerHTML = spVerdict(ev); icons($('.sp-verdict').parentElement); }
+        }
       } else {
         hint.textContent = kg && kg < 45 ? 'Arena fights start at 45kg.' : 'Lightweight 45–55kg · Middleweight 56–68kg · Heavyweight 69kg+';
         hint.className = 'hint';
@@ -3043,7 +3106,7 @@
       <p class="eyebrow text-gold-700 mt-6 justify-center"><span class="eyebrow-line"></span>Suprema Sports &amp; Arena<span class="eyebrow-line"></span></p>
       <h3 id="modal-title" class="font-display text-4xl text-forest mt-2">${esc(b.ref)}</h3>
       <dl class="kv text-left mt-6 max-w-md mx-auto">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-      ${kind === 'spectator' ? `<div class="inline-block mt-5"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG('https://suprema.ng/arena/ticket/' + b.ref, 120)}</div><p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 mt-2 font-bold">Show at the arena gate</p></div>` : ''}
+      ${kind === 'spectator' ? `<div class="inline-block mt-5"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG(siteLink('ticket/' + b.ref), 128)}</div><p class="text-[10.5px] uppercase tracking-[0.16em] text-ink-500 mt-2 font-bold">Show at the arena gate</p></div>` : ''}
       <p class="text-sm text-ink-500 mt-5">Our arena desk will confirm on ${esc(b.phone)}. Every animal is weighed in and vet-checked on arrival.</p>
       <div class="mt-7 flex justify-center gap-3 flex-wrap"><button type="button" class="btn btn-outline" data-action="goto-mode" data-mode="command"><i data-lucide="layout-dashboard"></i>View in Command</button><button type="button" class="btn btn-forest" data-action="close-modal">Done</button></div>
     </div>`, { size: 'sm' });
@@ -3152,7 +3215,8 @@
     </div>`).join('');
     $('#about-posts').innerHTML = soc.posts.map((p) => {
       const arm = soc.arms.find((a) => a.id === p.arm);
-      return `<a class="post-card" href="${esc(arm.links[0].url)}" target="_blank" rel="noopener" aria-label="${esc(p.platform)} post: ${esc(p.caption)}">
+      const link = arm.links.find((l) => l.platform === String(p.platform).toLowerCase()) || arm.links[0];
+      return `<a class="post-card" href="${esc(link.url)}" target="_blank" rel="noopener" aria-label="${esc(p.platform)} post: ${esc(p.caption)}">
         <span class="post-media">${img(p.image, p.caption, 'flock', arm.handle)}<span class="post-play"><i data-lucide="play"></i></span><span class="post-dur">${esc(p.duration)}</span><span class="post-platform">${brandIcon(/tiktok/i.test(p.platform) ? 'tiktok' : /youtube/i.test(p.platform) ? 'youtube' : 'instagram')}${esc(p.platform)}</span></span>
         <span class="post-body"><span class="post-caption">${esc(p.caption)}</span><span class="post-meta"><span>${esc(arm.handle)}</span><span><i data-lucide="eye"></i>${esc(p.views)} views</span></span></span>
       </a>`;
@@ -3381,7 +3445,7 @@
   }
 
   function kioskSuccess(order, a) {
-    let remaining = 25;
+    let remaining = 45;
     openModal(`
       <div class="kiosk-success">
         <div class="success-ring"><i data-lucide="check"></i></div>
@@ -3391,7 +3455,7 @@
         ${order.order_type === 'hold' ? `<div class="hold-split is-kiosk mt-5"><div><span>Pay the reservation lock now</span><strong>${money(order.deposit_ngn, 'text-forest')}</strong></div><div><span>Balance on ${fmtDate(order.delivery_date, { day: 'numeric', month: 'short' })}</span><strong>${moneySum([order.total_ngn, -order.deposit_ngn])}</strong></div></div>` : ''}
         <p class="label mt-8">Show this code at the cashier</p>
         <p class="big-code mt-2">${esc(order.ref)}</p>
-        <div class="inline-block mt-4"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG('https://suprema.ng/order/' + order.ref, 132)}</div></div>
+        <div class="inline-block mt-4"><div class="qr-frame !shadow-none border border-ivory-300">${qrSVG(siteLink('order/' + order.ref), 140)}</div></div>
         <p class="text-ink-500 mt-6">${order.order_type === 'hold' ? `Held until ${fmtDate(order.delivery_date, { weekday: 'long', day: 'numeric', month: 'long' })} (${daysBetween(lagosToday(), order.delivery_date)} days) · ${order.fulfillment === 'processed' ? 'slaughtered & packed' : 'live'} · ` : `${order.delivery_zone === 'collect' ? 'Collection' : 'Delivery'}: ${fmtDate(order.delivery_date, { weekday: 'long', day: 'numeric', month: 'long' })} · `}${esc(order.delivery_slot)}</p>
         <div class="mt-8 flex justify-center gap-3">
           <button type="button" class="btn btn-forest btn-xl" data-action="close-modal"><i data-lucide="rotate-ccw"></i>Start over</button>
@@ -3701,12 +3765,15 @@
   function renderLookup() {
     const q = state.lookupQ.trim().toLowerCase();
     const digits = q.replace(/\D/g, '');
-    const rows = state.data.crm.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || (digits.length >= 3 && c.phone.replace(/\D/g, '').includes(digits)) || c.email.toLowerCase().includes(q));
+    const coded = q.length >= 4 ? [...state.data.orders, ...state.data.raise_plans, ...state.data.sport_bookings].filter((o) => String(o.ref || '').toLowerCase().includes(q)) : [];
+    const codePhones = new Set(coded.map((o) => String(o.customer_phone || o.phone || '').replace(/\D/g, '')).filter(Boolean));
+    const rows = state.data.crm.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || (digits.length >= 3 && c.phone.replace(/\D/g, '').includes(digits)) || c.email.toLowerCase().includes(q) || codePhones.has(c.phone.replace(/\D/g, '')));
     $('#lookup-list').innerHTML = rows.length ? rows.slice(0, q ? 8 : 5).map((c) => `<div class="lookup-row">
       <span class="role-avatar is-light">${esc(c.name.replace(/^(mr|mrs|ms|dr|chief|alhaji|pastor|engr)\.?\s+/i, '').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>
       <span class="min-w-0 flex-1"><span class="font-semibold text-forest block truncate">${esc(c.name)}</span><span class="text-xs text-ink-500 block truncate">${esc(c.phone || c.email || '—')} · ${c.orders_count} orders · last seen ${ago(c.last_activity)}</span></span>
       <span class="text-right shrink-0">${tierBadge(c)}<span class="block text-sm font-bold text-forest mt-1">${money(c.total_spend_ngn)}</span></span>
-    </div>`).join('') + (q ? '' : '<p class="text-xs text-ink-500 mt-2">Showing top customers. Type to search all.</p>') : `<p class="text-sm text-ink-500 py-4">No customer matches “${esc(state.lookupQ)}”.</p>`;
+    </div>`).join('') + (coded.length ? `<p class="text-xs text-[#14653D] font-semibold mt-2">Matched code ${coded.slice(0, 3).map((o) => esc(o.ref)).join(', ')}</p>` : q ? '' : '<p class="text-xs text-ink-500 mt-2">Showing top customers. Type to search all.</p>') : `<p class="text-sm text-ink-500 py-4">No customer matches “${esc(state.lookupQ)}”.</p>`;
+    icons($('#lookup-list'));
   }
 
   const tierBadge = (c) => `<span class="tier-badge t-${c.tier}">${c.tier === 'vip_gold' ? '<i data-lucide="crown"></i>' : c.tier === 'loyal_silver' ? '<i data-lucide="medal"></i>' : ''}${esc(c.tier_label)}</span>`;
@@ -3940,7 +4007,7 @@
       ['Elite studs', state.data.studs.map((s) => chip(s.id, s.name))],
     ];
     $('#registry').innerHTML = groups.map(([title, chips]) => `<div class="registry-group"><p>${title}</p><div>${chips.join('')}</div></div>`).join('') +
-      `<div class="p-4 rounded-2xl bg-ivory border border-ivory-300 flex items-center gap-4"><div class="qr-frame !p-1.5 !shadow-none shrink-0">${qrSVG('https://suprema.ng/passport/SUP-014', 64)}</div><p class="text-xs text-ink-500">Each passport QR resolves to the animal's verified record: lineage, weights, vaccinations and genetics status. Customers scan it at delivery.</p></div>`;
+      `<div class="p-4 rounded-2xl bg-ivory border border-ivory-300 flex items-center gap-4"><div class="qr-frame !p-1.5 !shadow-none shrink-0">${qrSVG(siteLink('passport/SUP-014'), 88)}</div><p class="text-xs text-ink-500">Each passport QR resolves to the animal's verified record: lineage, weights, vaccinations and genetics status. Customers scan it at delivery.</p></div>`;
     icons($('#registry'));
   }
 
@@ -4162,9 +4229,9 @@
             <p class="font-display text-5xl font-semibold tracking-wide">${esc(p.id)}</p>
             <p class="text-ivory/80 text-lg mt-1">${esc(p.title)}</p>
             <span class="badge ${statusBadge} mt-4">${esc(p.status)}</span>
-            <p class="text-xs text-ivory/50 mt-4 font-mono break-all">suprema.ng/passport/${esc(p.id)}</p>
+            <p class="text-xs text-ivory/50 mt-4 font-mono break-all">${esc(shortLink('passport/' + p.id))}</p>
           </div>
-          <div class="qr-frame shrink-0">${qrSVG('https://suprema.ng/passport/' + p.id, 128)}</div>
+          <div class="qr-frame shrink-0">${qrSVG(siteLink('passport/' + p.id), 136)}</div>
         </div>
       </div>
       <div class="bg-white">
@@ -4194,7 +4261,7 @@
         <div class="passport-section no-print">
           <div class="flex flex-wrap gap-3">
             <button type="button" class="btn btn-forest" data-action="print" data-target="drawer"><i data-lucide="printer"></i>Print passport</button>
-            <button type="button" class="btn btn-outline" data-action="copy" data-copy="https://suprema.ng/passport/${esc(p.id)}"><i data-lucide="copy"></i>Copy passport link</button>
+            <button type="button" class="btn btn-outline" data-action="copy" data-copy="${esc(siteLink('passport/' + p.id))}"><i data-lucide="copy"></i>Copy passport link</button>
           </div>
         </div>
       </div>`);

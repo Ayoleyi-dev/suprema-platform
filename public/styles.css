@@ -1445,3 +1445,8 @@ body.has-overlay { overflow: hidden; }
   .gb-sum-name { font-size: 17px; }
   .gb-sum-price { font-size: 16px; }
 }
+
+/* Share-a-Ram quick picks: two comfortable rows on phones */
+@media (max-width: 640px) { .share-chips { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .share-chips button { height: 42px; } }
+/* Receipt header: keep the brand line clear of the close button on phones */
+@media (max-width: 640px) { .receipt-brand { padding: 0 44px; flex-wrap: wrap; text-align: center; letter-spacing: .2em; } }

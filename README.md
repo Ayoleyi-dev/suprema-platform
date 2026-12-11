@@ -97,7 +97,7 @@ start.ps1 / start.cmd   one-command launcher
 | GET | `/api/dashboard` | Everything Command needs (orders, splits, bookings, wholesale, stock log, metrics) |
 | GET / POST | `/api/orders` | List / create orders (animal or agro). Server computes all prices and reserves the animal or deducts stock |
 | PATCH | `/api/orders/{id}` | `Pending → Dispatched → Completed` (Completed marks the animal Sold) |
-| GET / POST | `/api/group-buys` | List / create Share-a-Ram splits (reserves the animal, returns `suprema.ng/split/SUP-XXXX`) |
+| GET / POST | `/api/group-buys` | List / create Share-a-Ram splits (reserves the animal, returns a share link that opens the split, `…/#/split/SUP-XXXX`) |
 | PATCH | `/api/group-buys/{id}` | Split status |
 | GET / POST | `/api/ai-bookings` | AI sessions (deduct banked straws) and waitlist sign-ups |
 | PATCH | `/api/ai-bookings/{id}` | `Pending → Confirmed → Completed` |

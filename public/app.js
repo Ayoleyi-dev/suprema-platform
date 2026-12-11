@@ -1384,6 +1384,9 @@
   }
 
   /* Keep the selected storefront tab visible in the swipeable tab strip on phones. */
+  // Charts sized while hidden (or before the tablet was turned) are re-measured when they show again.
+  function resizeCharts() { Object.values(state.charts).forEach((c) => { try { c?.resize?.(); } catch (e) { /* chart not mounted */ } }); }
+
   function centreActiveTab() {
     const strip = $('.tab-strip');
     const act = $('[data-tab-btn][aria-selected="true"]');
@@ -3086,7 +3089,7 @@
     const tab = SPORTS_TABS.includes(state.sportsTab) ? state.sportsTab : 'booking';
     $$('[data-sports-panel]').forEach((el) => { el.hidden = el.dataset.sportsPanel !== tab; });
     $$('[data-sports-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sportsTab === tab)));
-    if (tab === 'gym') { initCamCharts(); tickCam(); }
+    if (tab === 'gym') { initCamCharts(); requestAnimationFrame(resizeCharts); tickCam(); }
     const strip = $('.sub-tabs');
     const act = $('[data-sports-tab][aria-selected="true"]');
     if (strip && act && strip.scrollWidth > strip.clientWidth) strip.scrollBy({ left: act.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - act.offsetWidth) / 2, behavior: 'smooth' });
@@ -3581,7 +3584,7 @@
           <div class="form-error" hidden></div>
           <div class="sheet-cta is-always">
             <button type="submit" class="btn btn-gold btn-xl btn-block"><i data-lucide="hand"></i>Reserve Now · <span data-kiosk-total></span></button>
-            <p class="text-center mt-2"><button type="button" class="text-sm text-ink-500 underline underline-offset-4" data-action="demo-fill">Demo autofill</button></p>
+            <p class="text-center mt-3"><button type="button" class="text-sm text-ink-500 underline underline-offset-4" data-action="demo-fill">Demo autofill</button></p>
           </div>
         </form>
       </div>`, { size: 'kiosk' });
@@ -5768,6 +5771,8 @@
       setTimeout(checkForUpdate, 8000);
       setInterval(() => { if (!document.hidden) checkForUpdate(); }, 180000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+      // Turning a tablet: re-fit the charts and keep the active tab in view.
+      window.addEventListener('orientationchange', () => setTimeout(() => { resizeCharts(); centreActiveTab(); }, 250));
       console.info(`[suprema] ${state.live ? 'Live API Connected' : 'Online Static Demo Mode'}`);
     } catch (err) {
       console.error('[suprema] boot failed', err);

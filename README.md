@@ -27,11 +27,22 @@ or double-click **`start.cmd`**. The launcher:
 | Option | Use it when |
 |---|---|
 | `.\start.ps1 -Reset` | You want a clean slate (restores the seeded demo data) |
-| `.\start.ps1 -Lan` | You want to use a phone or tablet on the same Wi-Fi as the kiosk (prints its URL) |
+| `.\start.ps1 -Lan` | You want to use a phone or tablet on the same Wi-Fi as the kiosk (prints its URLs). The laptop browser opens on the network address too, so every QR code it shows opens the laptop and phone orders appear live in Command. It prefers the laptop's own Mobile Hotspot (192.168.137.1). Phones on mobile data can't reach it: for QR codes anyone can scan, open `http://localhost:8000` instead, which points the codes at the public site |
+| `.\start.ps1 -Lan -LanIp 10.0.0.5` | The laptop has several networks and you want the browser on a particular one |
 | `.\start.ps1 -Port 8080` | Port 8000 is taken |
 | `.\start.ps1 -NoBrowser` | You'll open the browser yourself |
 
 Requirements: Windows with Python 3.10+ (`py`, `python` or `python3` on PATH). Press **Ctrl+C** to stop.
+
+**Tablets.** The layout is tuned for large touch tablets such as a Galaxy Tab Ultra or iPad Pro, in both portrait and landscape:
+
+- All six storefront tabs fit across the screen.
+- The animal pop-up keeps **Confirm Order** in reach.
+- The kiosk's buttons and reserve sheet fit their boxes.
+- Controls are finger-sized, and a tap doesn't leave cards lifted.
+- Command's live feed shows each order's full details.
+
+These rules sit at the end of `public/styles.css`. They only apply to touch screens and tablet widths, so phones and laptops keep their layouts.
 
 Direct links: `/#/storefront/showroom`, `/#/kiosk`, `/#/command`, API docs at `/docs`.
 

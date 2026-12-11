@@ -37,6 +37,15 @@
   .lb-pos-br { right: 6px; bottom: 6px; }
   .lb-pos-sm { width: 22px; height: 22px; right: 3px; bottom: 3px; border-width: 1px; }
   .lb-pos-sm svg { width: 11px; height: 11px; }
+  @media (pointer: coarse) {
+    .lb-expand::after { content: ""; position: absolute; inset: -6px; border-radius: 999px; }
+    .lb-pos-sm::after { inset: -5px; }
+  }
+  @media (hover: none) {
+    .lb-expand:hover:not(:focus-visible) { background: rgba(7,25,15,.74); color: #F9F8F4; transform: none; }
+    .lb-pos-mr:hover:not(:focus-visible) { transform: translateY(-50%); }
+    .lb-btn:hover:not(:focus-visible) { background: rgba(249,248,244,.1); color: #F9F8F4; border-color: rgba(249,248,244,.25); }
+  }
   body.lb-open { overflow: hidden; }
   .lb { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 56px 12px 20px; animation: lbFade .25s ease; }
@@ -234,15 +243,27 @@
     }
   }, true);
 
-  // Swipe between the photos of a set on touch screens.
-  let touchX = null;
-  box.addEventListener('touchstart', (e) => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
-  box.addEventListener('touchend', (e) => {
-    if (touchX === null || st.items.length < 2 || bigImg.classList.contains('is-zoomed')) return;
-    const dx = e.changedTouches[0].clientX - touchX;
-    if (Math.abs(dx) > 50) show(st.index + (dx < 0 ? 1 : -1));
-    touchX = null;
+  // Swipe between the photos of a set on touch screens. Only a clear sideways swipe with one finger counts:
+  // not a pinch, not a mostly-vertical drag, and not a drag around a photo the browser is zoomed into.
+  let touchX = null, touchY = 0, multiTouch = false;
+  box.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) multiTouch = true;
+    touchX = e.touches.length === 1 && !multiTouch ? e.touches[0].clientX : null;
+    touchY = e.touches.length === 1 ? e.touches[0].clientY : 0;
   }, { passive: true });
+  box.addEventListener('touchend', (e) => {
+    const startX = touchX;
+    touchX = null;
+    if (e.touches.length) return;
+    const pinched = multiTouch;
+    multiTouch = false;
+    if (pinched || startX === null || st.items.length < 2 || bigImg.classList.contains('is-zoomed')) return;
+    if ((window.visualViewport ? window.visualViewport.scale : 1) > 1.05) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - touchY;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) show(st.index + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+  box.addEventListener('touchcancel', () => { touchX = null; multiTouch = false; }, { passive: true });
 
   window.addEventListener('hashchange', close);
 

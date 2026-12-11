@@ -237,6 +237,39 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.call("POST", "/api/sport-bookings", {**entry, "ram_weight_kg": 40})[0], 422)
         self.assertEqual(self.call("POST", "/api/sport-bookings", {**entry, "ram_weight_kg": 55.5})[1]["booking"]["weight_class"], "light")
 
+    def test_fight_week_package(self):
+        entry = {"booking_type": "entry", "event_id": "EVT-02", "ram_name": "Eko Warrior", "ram_weight_kg": 64, "name": "Test Stable", "phone": "0803 555 0173"}
+        pkg = {**entry, "package_services": ["stabling", "feeding", "vet", "gym", "lodging"], "package_nights": 2, "package_handlers": 1}
+        status, r = self.call("POST", "/api/sport-bookings", pkg)
+        self.assertEqual(status, 201, r)
+        b = r["booking"]
+        # 2 nights x (15,000 + 6,000 + 8,000 + 10,000 per ram + 25,000 per handler) = 128,000, plus the 30,000 entry fee
+        self.assertEqual((b["package_ngn"], b["amount_ngn"]), (128000, 158000))
+        self.assertEqual((b["package"]["nights"], b["package"]["handlers"], len(b["package"]["lines"])), (2, 1, 5))
+        status, r = self.call("POST", "/api/sport-bookings", {**entry, "ram_name": "No Extras"})
+        self.assertEqual((status, r["booking"]["package_ngn"], r["booking"]["amount_ngn"]), (201, 0, 30000), "the package is optional")
+        self.assertEqual(self.call("POST", "/api/sport-bookings", {**pkg, "package_services": ["spa"]})[0], 422)
+        self.assertEqual(self.call("POST", "/api/sport-bookings", {**pkg, "package_nights": 0})[0], 422)
+        self.assertEqual(self.call("POST", "/api/sport-bookings", {**pkg, "package_handlers": 0})[0], 422, "lodging needs a handler")
+
+    def test_split_share_payments(self):
+        people = [{"name": f"Friend {i}", "address": f"{i} Allen Avenue, Ikeja", "lga": "Ikeja"} for i in range(7)]
+        status, r = self.call("POST", "/api/group-buys", {"animal_id": "SUP-014", "shares": 7, "participants": people})
+        self.assertEqual(status, 201, r)
+        code = r["group_buy"]["code"]
+        self.assertTrue(r["share_url"].endswith(f"#/split/{code}"))
+        status, r = self.call("POST", f"/api/group-buys/{code}/pay", {"share": 3, "method": "card"})
+        self.assertEqual(status, 200, r)
+        self.assertEqual((r["payment"]["amount_ngn"], r["payment"]["ref"]), (54285, f"PAY-{code[4:]}-3"))
+        self.assertTrue(r["group_buy"]["participants"][2]["paid"])
+        self.assertFalse(r["group_buy"]["participants"][0].get("paid", False))
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/pay", {"share": 3, "method": "card"})[0], 409, "already paid")
+        status, r = self.call("POST", f"/api/group-buys/{code.lower()}/pay", {"share": 1, "method": "transfer"})
+        self.assertEqual((status, r["payment"]["amount_ngn"]), (200, 54290), "the organiser's share covers the rounding")
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/pay", {"share": 8, "method": "card"})[0], 422)
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/pay", {"share": 2, "method": "cash"})[0], 422)
+        self.assertEqual(self.call("POST", "/api/group-buys/SUP-ZZZZ/pay", {"share": 1, "method": "card"})[0], 404)
+
     def test_spectators_and_gym(self):
         seats = {"booking_type": "spectator", "event_id": "EVT-01", "name": "Fans", "phone": "0803 555 0171", "seats": 4, "seat_tier": "ringside"}
         status, r = self.call("POST", "/api/sport-bookings", seats)

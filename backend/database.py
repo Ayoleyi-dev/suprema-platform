@@ -25,7 +25,7 @@ LAGOS_TZ = timezone(timedelta(hours=1))  # West Africa Time, no daylight saving
 
 # Columns stored as JSON text and decoded on read.
 JSON_COLUMNS = {"details", "participants", "lines", "history", "permissions", "value", "wholesale",
-                "services", "recipients", "recipient_names"}
+                "services", "recipients", "recipient_names", "package"}
 # Integer flags returned to the frontend as booleans.
 BOOL_COLUMNS = {"event_ready", "reviewed", "has_account"}
 
@@ -371,6 +371,11 @@ def transaction() -> Iterator[sqlite3.Connection]:
 
 # Columns added after the first release; ALTERed into databases created before them.
 MIGRATIONS = {
+    # Optional fight-week package on a fight entry (hospitality suite, feeding, vet, gym, handler room).
+    "sport_bookings": {
+        "package": "TEXT NOT NULL DEFAULT '{}'",
+        "package_ngn": "INTEGER NOT NULL DEFAULT 0",
+    },
     "wholesale_inquiries": {
         "delivery_address": "TEXT NOT NULL DEFAULT ''",
         "items_total_ngn": "INTEGER NOT NULL DEFAULT 0",

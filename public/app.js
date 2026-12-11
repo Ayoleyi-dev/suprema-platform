@@ -463,6 +463,23 @@
       animal.status = 'Reserved'; animal.reserved_by = code;
       return this.commit({ group_buy: gb, share_url: siteLink(`split/${code}`), account_saved: !!(org && org.save_account) });
     },
+    payGroupShare(code, share, method) {
+      const gb = this.db.group_buys.find((g) => g.code.toLowerCase() === String(code).toLowerCase());
+      if (!gb) throw new AppError(`Split ${code} not found.`, 404);
+      const pay = sharePayment(gb, gb.participants[share - 1], share, method);
+      Object.assign(gb.participants[share - 1], pay.fields);
+      gb.updated_at = pay.fields.paid_at;
+      return this.commit({ group_buy: gb, payment: pay.payment });
+    },
+    // A split opened from a shared link that this browser never stored: payments are kept on this phone.
+    payLinkShare(split, share, method) {
+      const book = (this.db.link_payments ||= {});
+      const mine = (book[split.code] ||= {});
+      const pay = sharePayment(split, { ...split.participants[share - 1], ...(mine[share] || {}) }, share, method);
+      mine[share] = pay.fields;
+      this.save();
+      return clone({ payment: pay.payment });
+    },
     upsertAccount(name, phone, email, ts) {
       const key = Rules.phoneKey(phone);
       const existing = key && byIdAsc(this.db.crm_customers).find((c) => Rules.phoneKey(c.phone) === key);
@@ -570,10 +587,17 @@
       validatePerson(p.name, p.phone);
       const type = p.booking_type;
       if (!['entry', 'spectator', 'gym'].includes(type)) throw new AppError('Choose a booking type.', 422);
+      const pkgSvcs = p.package_services ?? [];
+      const pkgNights = p.package_nights ?? 0;
+      const pkgHandlers = p.package_handlers ?? 0;
+      if (!Array.isArray(pkgSvcs) || pkgSvcs.length > 10) throw new AppError('Please check: Package services should be a list of at most 10.', 422);
+      if (!Number.isInteger(pkgNights) || pkgNights < 0 || pkgNights > 14) throw new AppError('Please check: Nights should be between 0 and 14.', 422);
+      if (!Number.isInteger(pkgHandlers) || pkgHandlers < 0 || pkgHandlers > 10) throw new AppError('Please check: Handlers should be between 0 and 10.', 422);
       const kgIn = Number(p.ram_weight_kg ?? 0);
       if (!Number.isFinite(kgIn) || kgIn < 0 || kgIn > 200) throw new AppError('Please check: Ram weight should be between 0 and 200 kg', 422);
       const row = { booking_type: type, event_id: '', event_name: '', event_date: null, weight_class: '', ram_name: (p.ram_name || '').trim(), ram_weight_kg: Number(p.ram_weight_kg) || 0,
-        name: p.name.trim(), phone: p.phone.trim(), seats: 0, seat_tier: '', session_type: '', session_date: null, session_slot: '', amount_ngn: 0, notes: (p.notes || '').trim(), status: 'Pending' };
+        name: p.name.trim(), phone: p.phone.trim(), seats: 0, seat_tier: '', session_type: '', session_date: null, session_slot: '', amount_ngn: 0, notes: (p.notes || '').trim(), status: 'Pending',
+        package: {}, package_ngn: 0 };
       if (type === 'entry' || type === 'spectator') {
         const event = sports.events.find((e) => e.id === p.event_id);
         if (!event) throw new AppError('Please choose one of the listed arena events.', 422);
@@ -587,6 +611,17 @@
           const taken = cap.taken + d.sport_bookings.filter((b) => b.booking_type === 'entry' && b.event_id === event.id && b.weight_class === cls.id).length;
           if (taken >= cap.capacity) throw new AppError(`${cls.label} (${cls.range}) is full for ${event.name}. Try another event date.`, 409);
           Object.assign(row, { weight_class: cls.id, amount_ngn: event.entry_fee_ngn });
+          const svcIds = pkgSvcs;
+          if (svcIds.length) {
+            if (svcIds.some((x) => !sports.hospitality_services.some((h) => h.id === x))) throw new AppError('Please choose package services from the list.', 422);
+            const nights = pkgNights;
+            if (nights < 1) throw new AppError('Choose at least 1 night for the fight-week package.', 422);
+            const lodging = svcIds.includes('lodging');
+            const handlers = lodging ? pkgHandlers : 0;
+            if (lodging && handlers < 1) throw new AppError('Handler accommodation needs at least 1 handler.', 422);
+            const q = Rules.hospitalityQuote(d.meta, 1, handlers, nights, svcIds);
+            Object.assign(row, { package: { services: q.lines.map((l) => l.service), nights, handlers, lines: q.lines }, package_ngn: q.est_total_ngn, amount_ngn: event.entry_fee_ngn + q.est_total_ngn });
+          }
         } else {
           const tier = sports.seat_tiers.find((t) => t.id === p.seat_tier);
           if (!tier) throw new AppError('Please choose a seat type.', 422);
@@ -702,6 +737,17 @@
   const tierPrice = (product, units) => Rules.volumePrice(product.price_ngn, Rules.volumePct(meta(), units));
 
   /* Expand seed_data.js into the same shapes backend/seed.py writes to SQLite. */
+  // One demo payment for one share of a split. No money moves; the organiser's share covers the rounding.
+  function sharePayment(gb, person, share, method) {
+    if (!Number.isInteger(share) || share < 1 || share > gb.participants.length) throw new AppError(`This split has ${gb.participants.length} shares.`, 422);
+    if (!['card', 'transfer', 'ussd'].includes(method)) throw new AppError('Choose a payment method.', 422);
+    if (person.paid) throw new AppError(`${person.name}'s share is already paid.`, 409);
+    const amount = share === 1 && gb.organiser_share_ngn ? gb.organiser_share_ngn : gb.per_person_ngn;
+    const ts = isoNow();
+    const ref = `PAY-${gb.code.slice(4)}-${share}`;
+    return { fields: { paid: true, paid_at: ts, pay_ref: ref, pay_method: method, paid_ngn: amount }, payment: { ref, share, amount_ngn: amount, method, name: person.name, paid_at: ts } };
+  }
+
   function buildFromSeed() {
     const s = clone(SEED);
     const now = Date.now();
@@ -807,6 +853,7 @@
     createOrder: (p) => Data.run('POST', '/api/orders', p, () => LocalStore.createOrder(p)),
     setStatus: (kind, id, status) => Data.run('PATCH', `/api/${API_PATHS[kind]}/${id}`, { status }, () => LocalStore.setStatus(kind, id, status)),
     createGroupBuy: (p) => Data.run('POST', '/api/group-buys', p, () => LocalStore.createGroupBuy(p)),
+    payGroupShare: (code, share, method) => Data.run('POST', `/api/group-buys/${encodeURIComponent(code)}/pay`, { share, method }, () => LocalStore.payGroupShare(code, share, method)),
     createAiBooking: (p) => Data.run('POST', '/api/ai-bookings', p, () => LocalStore.createAiBooking(p)),
     createWholesale: (p) => Data.run('POST', '/api/wholesale', p, () => LocalStore.createWholesale(p)),
     advanceMaternity: (id) => Data.run('PATCH', `/api/maternity/${encodeURIComponent(id)}`, { action: 'advance' }, () => LocalStore.advanceMaternity(id)),
@@ -883,9 +930,25 @@
 
   window.SupremaImageFallback = function (el) {
     if (!el || el.dataset.fbApplied) return;
+    // Phones on mobile data drop the odd download: try the photo twice more before drawing the illustration.
+    const src = el.getAttribute('src') || '';
+    const tries = Number(el.dataset.retry || 0);
+    if (src && !src.startsWith('data:') && tries < 2) {
+      el.dataset.retry = String(tries + 1);
+      setTimeout(() => {
+        if (!el.isConnected || el.getAttribute('src') !== src) return; // the photo changed meanwhile (e.g. camera bay)
+        const base = src.replace(/[?&]retry=\d+$/, '');
+        el.setAttribute('src', `${base}${base.includes('?') ? '&' : '?'}retry=${tries + 1}`);
+      }, tries ? 3000 : 1000);
+      return;
+    }
     el.dataset.fbApplied = '1';
     const div = document.createElement('div');
-    div.dataset.broken = el.getAttribute('src') || '';
+    div.dataset.broken = src.replace(/[?&]retry=\d+$/, '');
+    // Keep the photo so it can come back when the connection does (or the camera switches bay).
+    const photo = el.cloneNode(false);
+    photo.removeAttribute('data-fb-applied'); photo.removeAttribute('data-retry'); photo.setAttribute('src', div.dataset.broken);
+    div.supremaPhoto = photo;
     div.className = (el.className || '') + ' img-fallback';
     if (el.id) div.id = el.id;
     div.setAttribute('role', 'img');
@@ -894,6 +957,15 @@
     div.innerHTML = artSVG(el.dataset.fallback || 'flock', el.dataset.label || (alt.length <= 28 ? alt : 'Suprema'));
     el.replaceWith(div);
   };
+  window.SupremaRestorePhoto = function (div, src) {
+    if (!div || !div.supremaPhoto) return null;
+    const photo = div.supremaPhoto;
+    const fresh = div.dataset.broken || photo.getAttribute('src') || '';
+    photo.setAttribute('src', src || `${fresh}${fresh.includes('?') ? '&' : '?'}retry=9`);
+    div.replaceWith(photo);
+    return photo;
+  };
+  window.addEventListener('online', () => document.querySelectorAll('.img-fallback[data-broken]').forEach((d) => window.SupremaRestorePhoto(d)));
   (window.__imgFailures || []).forEach(window.SupremaImageFallback);
   window.__imgFailures = [];
 
@@ -1322,21 +1394,16 @@
 
   /* Scanned QR codes and shared links land here. Records made on another device in the online
      demo (each browser keeps its own) get a clear note instead of an error. */
-  const DEEP_LINK = /^#\/(passport|order|ticket|split)\/([^/?#]+)/i;
-  function openDeepLink(kind, id) {
+  const DEEP_LINK = /^#\/(passport|order|ticket|split)\/([^/?#]+)(?:\/([A-Za-z0-9_-]*))?\/?$/i;
+  function openDeepLink(kind, id, payload) {
     const same = (x) => String(x || '').toLowerCase() === id.toLowerCase();
     if (kind === 'passport') return openPassport(id.toUpperCase());
+    if (kind === 'split' && openSplitPage(id, payload)) return undefined;
     const found = kind === 'order' ? state.data.orders.find((o) => same(o.ref))
       : kind === 'ticket' ? state.data.sport_bookings.find((b) => same(b.ref))
         : state.data.group_buys.find((g) => same(g.code));
     if (found && kind === 'order') return showReceipt(found);
     if (found && kind === 'ticket') return sportsConfirm(found);
-    if (found) {
-      state.lastSplit = { group_buy: found, account_saved: false };
-      renderSplitResult();
-      requestAnimationFrame(() => $('#gb-result').scrollIntoView({ block: 'start' }));
-      return undefined;
-    }
     const what = { order: 'receipt', ticket: 'arena ticket', split: 'Share-a-Ram split' }[kind];
     openModal(`<div class="p-7 sm:p-9 text-center">
       <div class="success-ring !w-20 !h-20"><i data-lucide="qr-code"></i></div>
@@ -1352,15 +1419,17 @@
     const deep = location.hash.match(DEEP_LINK);
     if (deep) {
       const kind = deep[1].toLowerCase();
-      const id = decodeURIComponent(deep[2]);
+      let id;
+      try { id = decodeURIComponent(deep[2]); } catch (e) { id = deep[2]; }
       const isStud = kind === 'passport' && state.data.studs.some((st) => st.id.toLowerCase() === id.toLowerCase());
       const tab = { passport: isStud ? 'genetics' : 'showroom', order: 'showroom', ticket: 'sports', split: 'groupbuy' }[kind];
       try { history.replaceState(null, '', `#/storefront/${tab}`); } catch (e) { /* the route below still lands */ }
-      if (location.hash !== `#/storefront/${tab}`) { location.hash = `#/storefront/${tab}`; return; }
+      if (location.hash !== `#/storefront/${tab}`) { state.pendingDeep = [kind, id, deep[3] || '']; location.hash = `#/storefront/${tab}`; return; }
       applyRoute();
-      openDeepLink(kind, id);
+      openDeepLink(kind, id, deep[3] || '');
       return;
     }
+    if (state.pendingDeep) { const [k, i, pl] = state.pendingDeep; state.pendingDeep = null; setTimeout(() => openDeepLink(k, i, pl), 0); }
     const { mode, tab } = parseHash();
     const modeChanged = mode !== state.mode;
     const tabChanged = tab !== state.tab;
@@ -1962,6 +2031,150 @@
     icons(wrap);
   }
 
+  /* ------------------------------------------------ shared split page + demo payments
+     The share link carries the split itself (animal, amounts, first names and LGAs; never addresses or
+     phone numbers), so it opens on any phone, even one that has never seen this split. */
+  const b64url = {
+    enc(str) { let bin = ''; new TextEncoder().encode(str).forEach((b) => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+    dec(str) { const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); },
+  };
+  const splitPayload = (gb) => b64url.enc(JSON.stringify({
+    v: 1, a: gb.animal_id, s: gb.shares, p: gb.per_person_ngn, o: gb.organiser_share_ngn || gb.per_person_ngn, t: gb.total_ngn, m: gb.meat_share_kg,
+    n: gb.participants.map((x) => String(x.name || '').slice(0, 32)), l: gb.participants.map((x) => x.lga || ''),
+  }));
+  const splitLink = (gb) => siteLink(`split/${gb.code}/${splitPayload(gb)}`);
+  function splitFromPayload(code, payload) {
+    if (!payload || payload.length > 4096 || !/^SUP-[A-Z0-9]{4}$/i.test(code)) return null;
+    try {
+      const x = JSON.parse(b64url.dec(payload));
+      if (!x || typeof x !== 'object' || x.v !== 1 || typeof x.a !== 'string' || !x.a || x.a.length > 16) return null;
+      const money = [x.p, x.o, x.t].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 100000000);
+      const meat = Number.isFinite(x.m) && x.m >= 0 && x.m <= 1000;
+      if (!money || !meat || !Number.isInteger(x.s) || x.s < 2 || x.s > 10 || !Array.isArray(x.n) || x.n.length !== x.s) return null;
+      const lgas = Array.isArray(x.l) ? x.l : [];
+      const a = findAnimal(x.a);
+      return { code: code.toUpperCase(), animal_id: x.a, animal_name: a ? a.name : x.a, shares: x.s, per_person_ngn: x.p, organiser_share_ngn: x.o, total_ngn: x.t,
+        meat_share_kg: x.m, participants: x.n.map((name, i) => ({ name: String(name).slice(0, 40), lga: String(lgas[i] || '').slice(0, 30) })), fromLink: true };
+    } catch (e) { return null; }
+  }
+  function currentSplit() {
+    const { code, payload } = state.splitView || {};
+    if (!code) return null;
+    const rec = state.data.group_buys.find((g) => g.code.toLowerCase() === code.toLowerCase());
+    if (rec) return { ...rec, participants: rec.participants.map((x) => ({ ...x })), fromLink: false };
+    const linked = payload ? splitFromPayload(code, payload) : null;
+    if (!linked) return null;
+    if (!LocalStore.db) LocalStore.load();
+    const paid = (LocalStore.db.link_payments || {})[linked.code] || {};
+    linked.participants = linked.participants.map((x, i) => ({ ...x, ...(paid[i + 1] || {}) }));
+    return linked;
+  }
+  const shareAmount = (gb, share) => (share === 1 && gb.organiser_share_ngn ? gb.organiser_share_ngn : gb.per_person_ngn);
+  const initialsOf = (name) => String(name).replace(/^(mr|mrs|ms|dr|chief|alhaji|pastor|engr)\.?\s+/i, '').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  function openSplitPage(code, payload) {
+    state.splitView = { code, payload: payload || '' };
+    const gb = currentSplit();
+    if (!gb) return false;
+    const a = findAnimal(gb.animal_id);
+    const paid = gb.participants.map((x, i) => (x.paid ? i + 1 : 0)).filter(Boolean);
+    const collected = paid.reduce((sum, n) => sum + shareAmount(gb, n), 0);
+    const link = gb.fromLink ? siteLink(`split/${gb.code}/${state.splitView.payload}`) : splitLink(gb);
+    const done = paid.length === gb.shares;
+    openModal(`<div class="split-page">
+      <div class="split-hero">
+        <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover')}</div>
+        <div class="min-w-0">
+          <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · ${esc(gb.code)}</p>
+          <h3 id="modal-title" class="font-display text-3xl sm:text-4xl text-white mt-2">${esc(gb.animal_name)}</h3>
+          <p class="text-ivory/75 text-sm mt-1">${esc(gb.animal_id)}${a ? ` · ${a.weight_kg}kg · vet-certified` : ''} · shared by ${gb.shares} households</p>
+          <div class="split-stats mt-4">
+            <div><span>Each share</span><b>${money(gb.per_person_ngn)}</b></div>
+            <div><span>Meat per share</span><b>≈${Number(gb.meat_share_kg).toFixed(1)}kg</b></div>
+            <div><span>Whole animal</span><b>${money(gb.total_ngn)}</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-5 sm:p-7">
+        <div class="flex flex-wrap justify-between gap-2 text-sm font-semibold text-forest"><span data-split-count>${paid.length} of ${gb.shares} shares paid</span><span>${money(collected)} of ${money(gb.total_ngn)}</span></div>
+        <div class="split-bar mt-2"><span style="width:${Math.round(paid.length / gb.shares * 100)}%"></span></div>
+        ${done ? '<div class="split-done mt-4"><i data-lucide="party-popper"></i><span><b>Fully paid!</b> Suprema will weigh, cut and package each share and deliver it across Lagos.</span></div>' : ''}
+        <p class="label mt-6 mb-2">Who's sharing</p>
+        <div class="split-people">${gb.participants.map((x, i) => `<div class="split-person${x.paid ? ' is-paid' : ''}">
+          <span class="role-avatar is-light">${esc(initialsOf(x.name) || '?')}</span>
+          <span class="min-w-0 flex-1"><span class="font-semibold text-forest block truncate">${esc(x.name)}</span>
+            <span class="text-xs text-ink-500 block truncate">${i === 0 ? '<b class="text-gold-700">Organiser</b> · ' : ''}${x.lga ? `${esc(x.lga)} LGA · ` : ''}${money(shareAmount(gb, i + 1))}${i === 0 && shareAmount(gb, 1) !== gb.per_person_ngn ? ' · covers the rounding' : ''}</span></span>
+          ${x.paid ? '<span class="badge badge-green shrink-0"><i data-lucide="circle-check"></i>Paid</span>' : `<button type="button" class="btn btn-gold btn-sm shrink-0" data-action="split-pay" data-share="${i + 1}">Pay my share</button>`}
+        </div>`).join('')}</div>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(whatsappMessage(gb, link))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Share on WhatsApp</a>
+          <button type="button" class="btn btn-outline" data-action="copy" data-copy="${esc(link)}"><i data-lucide="link"></i>Copy link</button>
+        </div>
+        <p class="text-xs text-ink-500 mt-5 flex items-start gap-2"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i><span>Demo payments: no money is charged.${gb.fromLink ? ' Payments made on this phone show here; with the Suprema system online, everyone in the split sees them at once.' : ''}</span></p>
+      </div>
+    </div>`, { size: 'md' });
+    return true;
+  }
+
+  function openSharePayment(share, method = 'card') {
+    const gb = currentSplit();
+    if (!gb) return;
+    const person = gb.participants[share - 1];
+    const amount = shareAmount(gb, share);
+    const ref = `${gb.code}-${share}`;
+    const body = {
+      card: `<div class="pay-card"><span class="pay-chip"></span><p class="pay-number">4242 4242 4242 4242</p><div class="flex justify-between text-xs mt-3 uppercase tracking-wider"><span class="truncate">${esc(person.name)}</span><span>12/29</span></div></div>
+        <p class="text-xs text-ink-500 mt-3">A demo card is filled in for you. Nothing is charged and no card details are collected.</p>`,
+      transfer: `<dl class="kv"><dt>Bank</dt><dd>Demo Bank</dd><dt>Account name</dt><dd>Suprema Livestock &amp; Genetics</dd><dt>Account number</dt><dd class="font-mono">0123456789</dd><dt>Amount</dt><dd>${money(amount)}</dd><dt>Reference</dt><dd class="font-mono">${esc(ref)}</dd></dl>
+        <p class="text-xs text-ink-500 mt-3">Demo account details: please don't send real money.</p>`,
+      ussd: `<p class="text-sm text-ink-500">Dial this code on your phone</p><p class="big-code mt-1">*000*${amount}#</p><p class="text-xs text-ink-500 mt-2">Demo code: it doesn't work on a real phone line.</p>`,
+    }[method];
+    const cta = { card: `Pay ${fmt(amount)}`, transfer: "I've made the transfer", ussd: "I've dialled the code" }[method];
+    openModal(`<div class="p-6 sm:p-8">
+      <button type="button" class="text-sm font-semibold text-forest inline-flex items-center gap-1.5" data-action="split-back"><i data-lucide="arrow-left" class="w-4 h-4"></i>Back to the split</button>
+      <p class="eyebrow text-gold-700 mt-5"><span class="eyebrow-line"></span>Pay your share · ${esc(gb.code)}</p>
+      <h3 id="modal-title" class="font-display text-4xl text-forest mt-2">${money(amount)}</h3>
+      <p class="text-ink-500 mt-1">Share ${share} of ${gb.shares} · ${esc(person.name)} · ${esc(gb.animal_name)}</p>
+      <div class="seg w-full grid grid-cols-3 mt-5" role="radiogroup" aria-label="Payment method">
+        ${[['card', 'credit-card', 'Card'], ['transfer', 'landmark', 'Transfer'], ['ussd', 'smartphone', 'USSD']].map(([id, icon, label]) => `<button type="button" role="radio" class="justify-center" aria-checked="${id === method}" data-action="split-method" data-share="${share}" data-method="${id}"><i data-lucide="${icon}"></i>${label}</button>`).join('')}
+      </div>
+      <div class="mt-5">${body}</div>
+      <div class="form-error mt-4" hidden></div>
+      <button type="button" class="btn btn-gold btn-lg btn-block mt-6" data-action="split-pay-confirm" data-share="${share}" data-method="${method}"><i data-lucide="lock"></i>${cta}</button>
+      <p class="text-xs text-ink-500 mt-3 text-center">Demo payment · no money moves</p>
+    </div>`, { size: 'sm' });
+  }
+
+  async function confirmSharePayment(btn, share, method) {
+    const gb = currentSplit();
+    if (!gb) return;
+    await withBusy(btn, async () => {
+      try {
+        await new Promise((r) => setTimeout(r, 1100)); // the "processing" moment a real gateway would have
+        if ($('#modal').hidden || state.splitView?.code !== gb.code) return; // closed meanwhile: no payment
+        // In live mode a split created moments ago may not have synced yet: fetch before deciding.
+        let target = gb;
+        if (gb.fromLink && state.live) { try { await Data.sync(); } catch (e) { /* offline: keep it on this phone */ } target = currentSplit() || gb; }
+        let res;
+        if (target.fromLink) { if (!LocalStore.db) LocalStore.load(); res = LocalStore.payLinkShare(target, share, method); }
+        else { res = await Data.payGroupShare(target.code, share, method); await refreshAfterChange(); }
+        const pay = res.payment;
+        openModal(`<div class="p-7 sm:p-9 text-center">
+          <div class="success-ring !w-24 !h-24"><i data-lucide="check"></i></div>
+          <p class="eyebrow text-gold-700 mt-6 justify-center"><span class="eyebrow-line"></span>Payment received<span class="eyebrow-line"></span></p>
+          <h3 id="modal-title" class="font-display text-4xl text-forest mt-2">${money(pay.amount_ngn)}</h3>
+          <p class="text-ink-500 mt-2">Thank you, ${esc(firstName(pay.name))}. Your share of ${esc(gb.animal_name)} is paid.</p>
+          <dl class="kv text-left mt-6 max-w-sm mx-auto"><dt>Receipt</dt><dd class="font-mono">${esc(pay.ref)}</dd><dt>Split</dt><dd>${esc(gb.code)} · share ${pay.share} of ${gb.shares}</dd><dt>Method</dt><dd>${{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[pay.method]} (demo)</dd></dl>
+          <button type="button" class="btn btn-forest btn-lg mt-7" data-action="split-back"><i data-lucide="users"></i>Back to the split</button>
+        </div>`, { size: 'sm' });
+        toast(`<strong>${esc(pay.ref)}</strong>: ${esc(firstName(pay.name))} paid ${fmt(pay.amount_ngn)} for ${esc(gb.code)}.`, 'ok', 'wallet');
+      } catch (err) {
+        showFormError($('#modal-body'), err.message);
+        if (err.status === 409 && !gb.fromLink) refreshAfterChange();
+      }
+    });
+  }
+
   function whatsappMessage(gb, url) {
     const a = findAnimal(gb.animal_id);
     return [
@@ -1973,7 +2186,7 @@
       `• Est. dressed meat: *${Number(gb.meat_share_kg).toFixed(1)}kg* each, weighed equally & hygienically packaged`,
       `• Delivered to each address across Lagos`,
       ``,
-      `Join the split 👉 ${url}`,
+      `See who's in and pay your share 👉 ${url}`,
     ].join('\n');
   }
 
@@ -1982,9 +2195,9 @@
     const res = state.lastSplit;
     if (!res) { box.hidden = true; box.innerHTML = ''; return; }
     const gb = res.group_buy;
-    const shareUrl = siteLink(`split/${gb.code}`);
+    const shareUrl = splitLink(gb);
     const msg = whatsappMessage(gb, shareUrl);
-    const display = shortLink(`split/${gb.code}`);
+    const display = shortLink(`split/${gb.code}`) + '/…';
     box.hidden = false;
     box.innerHTML = `
       <div class="card p-6 border-[rgba(200,155,60,.5)]">
@@ -2003,6 +2216,7 @@
         <div class="mt-5 flex flex-wrap gap-3">
           <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Open in WhatsApp</a>
           <button type="button" class="btn btn-outline" data-action="copy" data-copy-message="1"><i data-lucide="copy"></i>Copy message</button>
+          <button type="button" class="btn btn-forest" data-action="split-open" data-code="${esc(gb.code)}"><i data-lucide="users"></i>Open the split page</button>
         </div>
       </div>`;
     box.dataset.message = msg;
@@ -2643,8 +2857,9 @@
     const swap = () => {
       $('#cam-label').textContent = bay.label;
       $('#cam-animal').textContent = `CAM-0${bay.id} · ${bay.animal.toUpperCase()}`;
-      const camImg = $('#cam-img');
-      if (camImg && camImg.tagName === 'IMG') { camImg.dataset.label = bay.label; camImg.src = bay.image; }
+      let camImg = $('#cam-img');
+      if (camImg && camImg.tagName !== 'IMG') camImg = window.SupremaRestorePhoto(camImg, bay.image) || camImg;
+      if (camImg && camImg.tagName === 'IMG') { delete camImg.dataset.retry; camImg.dataset.label = bay.label; camImg.src = bay.image; }
       state.cam.speed = bay.speed_kmh;
       state.cam.heart = bay.heart_bpm;
       $('#tele-speed').textContent = bay.speed_kmh.toFixed(1);
@@ -2976,11 +3191,23 @@
     return `<div class="sp-verdict ${sl.left === 0 ? 'is-full' : sl.left <= 2 ? 'is-low' : ''}"><i data-lucide="${sl.left ? 'circle-check' : 'circle-x'}"></i><span>${sl.left ? `<b>${sl.left} ${c.label} slot${sl.left === 1 ? '' : 's'} left</b> for ${esc(ev.name)} on ${fmtDate(ev.date, { weekday: 'short', day: 'numeric', month: 'short' })}.` : `<b>${c.label} is full</b> for this event. Try another date.`}</span></div>`;
   }
 
+  /* The optional fight-week package on a fight entry: hospitality services for one ram (+ handler rooms). */
+  const PKG_SHORT = { stabling: 'Hospitality suite', feeding: 'Feeding', vet: 'Vet checks', gym: 'Treadmill gym', lodging: 'Handler room' };
+  function fightPackage(form) {
+    if (!form.pkg_on.checked) return null;
+    const services = $$('[data-sp-pkg-svc]', form).filter((c) => c.checked).map((c) => c.value);
+    const nights = Math.min(14, Math.max(1, parseInt(form.pkg_nights.value, 10) || 1));
+    const handlers = services.includes('lodging') ? Math.min(10, Math.max(1, parseInt(form.pkg_handlers.value, 10) || 1)) : 0;
+    return { services, nights, handlers, quote: Rules.hospitalityQuote(meta(), 1, handlers, nights, services) };
+  }
+  const packageText = (pkg) => `${(pkg.services || []).map((x) => PKG_SHORT[x] || x).join(', ')} · ${pkg.nights} night${pkg.nights === 1 ? '' : 's'}${pkg.handlers ? ` · ${pkg.handlers} handler${pkg.handlers === 1 ? '' : 's'}` : ''}`;
+
   function updateSportsSummary() {
     const form = $('#sp-form');
     const ev = sportsMeta().events.find((e) => e.id === state.sports.eventId);
     const entry = state.sports.mode === 'entry';
     $('[data-sp-entry]', form).hidden = !entry;
+    $('[data-sp-package]', form).hidden = !entry;
     $('[data-sp-spectator]', form).hidden = entry;
     $$('[data-sp-mode]', form).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.spMode === state.sports.mode)));
     $('#sp-submit-label').textContent = entry ? 'Book Fight Slot' : 'Reserve Seats';
@@ -3003,9 +3230,15 @@
         hint.textContent = kg && kg < 45 ? 'Arena fights start at 45kg.' : 'Lightweight 45–55kg · Middleweight 56–68kg · Heavyweight 69kg+';
         hint.className = 'hint';
       }
+      const pkg = fightPackage(form);
+      $('[data-sp-pkg-body]', form).hidden = !pkg;
+      $('[data-sp-pkg-handlers-field]', form).hidden = !(pkg && pkg.services.includes('lodging'));
+      const lines = pkg ? pkg.quote.lines : [];
       $('#sp-summary').innerHTML = `<div class="summary-line"><span>Fight entry · ${esc(ev.name)}</span><strong>${money(ev.entry_fee_ngn)}</strong></div>
         <div class="summary-line"><span>Weigh-in, vet check &amp; protective guards</span><strong>Included</strong></div>
-        <div class="summary-total"><span class="font-bold text-forest">Entry fee</span><span class="amount">${money(ev.entry_fee_ngn)}</span></div>`;
+        ${lines.map((l) => `<div class="summary-line"><span>${esc(PKG_SHORT[l.service] || l.label)} · ${l.unit === 'handler' ? `${l.qty} handler${l.qty === 1 ? '' : 's'} × ` : ''}${l.nights} night${l.nights === 1 ? '' : 's'}</span><strong>${money(l.line_total_ngn)}</strong></div>`).join('')}
+        ${pkg && !lines.length ? '<p class="text-xs text-ink-500 py-1">Tick at least one package service, or untick the package.</p>' : ''}
+        <div class="summary-total"><span class="font-bold text-forest">${lines.length ? 'Total with fight-week package' : 'Entry fee'}</span><span class="amount">${moneySum([ev.entry_fee_ngn, ...lines.map((l) => l.line_total_ngn)])}</span></div>`;
     } else {
       const tier = sportsMeta().seat_tiers.find((t) => t.id === state.sports.tier);
       const seats = Math.min(20, Math.max(1, parseInt(form.seats.value, 10) || 1));
@@ -3018,7 +3251,11 @@
 
   function bindSportsForms() {
     const form = $('#sp-form');
+    const defaultPkg = ['stabling', 'feeding', 'vet', 'gym'];
+    $('#sp-pkg-checks').innerHTML = sportsMeta().hospitality_services.map((x) => `<label class="svc-check"><input type="checkbox" value="${x.id}"${defaultPkg.includes(x.id) ? ' checked' : ''} data-sp-pkg-svc><span class="account-box" aria-hidden="true"><i data-lucide="check"></i></span><span class="min-w-0">${esc(PKG_SHORT[x.id] || x.label)}<small class="block text-ink-500 font-semibold">${money(x.price_ngn)} / ${x.unit === 'handler' ? 'handler' : 'night'}${x.unit === 'handler' ? ' / night' : ''}</small></span></label>`).join('');
+    icons($('#sp-pkg-checks'));
     form.addEventListener('input', updateSportsSummary);
+    form.addEventListener('change', updateSportsSummary);
     form.addEventListener('click', (e) => {
       const m = e.target.closest('[data-sp-mode]');
       if (m) { state.sports.mode = m.dataset.spMode; clearFormError(form); updateSportsSummary(); }
@@ -3026,11 +3263,14 @@
       if (t) { state.sports.tier = t.dataset.spTier; $$('[data-sp-tier]', form).forEach((b) => b.setAttribute('aria-checked', String(b === t))); updateSportsSummary(); }
       const s = e.target.closest('[data-sp-seat]');
       if (s) { form.seats.value = Math.min(20, Math.max(1, (parseInt(form.seats.value, 10) || 1) + Number(s.dataset.spSeat))); updateSportsSummary(); }
+      const ps = e.target.closest('[data-sp-pkg-step]');
+      if (ps) { const f = form[ps.dataset.spPkgStep]; f.value = Math.min(Number(f.max), Math.max(Number(f.min), (parseInt(f.value, 10) || 1) + Number(ps.dataset.dir))); updateSportsSummary(); }
       if (e.target.closest('[data-action="sp-demo"]')) {
         if (state.sports.mode === 'entry') {
           const cls = classById(state.sports.classId);
           form.ram_name.value = 'Eko Warrior'; form.ram_weight_kg.value = cls.id === 'light' ? 52 : cls.id === 'middle' ? 64 : 76;
           form.owner_name.value = 'Lagos Island Stable · Mr. Sanni'; form.owner_phone.value = '0806 555 0102';
+          form.pkg_on.checked = true;
         } else { form.spec_name.value = 'Tolulope Adebayo'; form.spec_phone.value = '0706 555 0145'; }
         clearFormError(form); updateSportsSummary();
       }
@@ -3040,15 +3280,18 @@
       if (!checkForm(form)) return;
       const v = formValues(form);
       const entry = state.sports.mode === 'entry';
+      const pkg = entry ? fightPackage(form) : null;
+      if (pkg && !pkg.services.length) { showFormError(form, 'Tick at least one fight-week package service, or untick the package.'); return; }
       const payload = entry
-        ? { booking_type: 'entry', event_id: state.sports.eventId, ram_name: v.ram_name, ram_weight_kg: parseFloat(v.ram_weight_kg), name: v.owner_name, phone: v.owner_phone }
+        ? { booking_type: 'entry', event_id: state.sports.eventId, ram_name: v.ram_name, ram_weight_kg: parseFloat(v.ram_weight_kg), name: v.owner_name, phone: v.owner_phone,
+          ...(pkg ? { package_services: pkg.services, package_nights: pkg.nights, package_handlers: pkg.handlers } : {}) }
         : { booking_type: 'spectator', event_id: state.sports.eventId, name: v.spec_name, phone: v.spec_phone, seats: parseInt(v.seats, 10), seat_tier: state.sports.tier };
       withBusy($('button[type="submit"]', form), async () => {
         try {
           const res = await Data.createSportBooking(payload);
           await refreshAfterChange();
           sportsConfirm(res.booking);
-          if (entry) { form.ram_name.value = ''; form.ram_weight_kg.value = ''; }
+          if (entry) { form.ram_name.value = ''; form.ram_weight_kg.value = ''; form.pkg_on.checked = false; updateSportsSummary(); }
           toast(`<strong>${esc(res.booking.ref)}</strong>: ${entry ? `${esc(res.booking.ram_name)} entered in ${esc(classById(res.booking.weight_class).label)}` : `${res.booking.seats} seats reserved`}.`, 'ok', entry ? 'swords' : 'ticket');
         } catch (err) { showFormError(form, err.message); if (err.status === 409) refreshAfterChange(); }
       });
@@ -3098,7 +3341,8 @@
   function sportsConfirm(b, kind = b.booking_type) {
     const rows = kind === 'hospitality'
       ? [['Team', `${b.team_name} · ${b.country}`], ['Arrival', `${fmtDate(b.arrival_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.nights} nights`], ['Animals & crew', `${b.rams} rams · ${b.handlers} handlers`], ['Services', b.lines.map((l) => l.label).join(', ')], ['Estimated total', fmt(b.est_total_ngn)]]
-      : kind === 'entry' ? [['Event', `${b.event_name} · ${fmtDate(b.event_date, { weekday: 'short', day: 'numeric', month: 'short' })}`], ['Ram', `${b.ram_name} · ${b.ram_weight_kg}kg · ${classById(b.weight_class)?.label}`], ['Owner', b.name], ['Entry fee', fmt(b.amount_ngn)]]
+      : kind === 'entry' ? [['Event', `${b.event_name} · ${fmtDate(b.event_date, { weekday: 'short', day: 'numeric', month: 'short' })}`], ['Ram', `${b.ram_name} · ${b.ram_weight_kg}kg · ${classById(b.weight_class)?.label}`], ['Owner', b.name], ['Entry fee', fmt(b.amount_ngn - (b.package_ngn || 0))],
+          ...(b.package_ngn ? [['Fight-week package', `${packageText(b.package)} · ${fmt(b.package_ngn)}`], ['Total', fmt(b.amount_ngn)]] : [])]
         : kind === 'spectator' ? [['Event', `${b.event_name} · ${fmtDate(b.event_date, { weekday: 'short', day: 'numeric', month: 'short' })}`], ['Seats', `${b.seats} × ${b.seat_tier}`], ['Name', b.name], ['Total', fmt(b.amount_ngn)]]
           : [['Session', (sportsMeta().gym_sessions.find((s) => s.id === b.session_type) || {}).label], ['When', `${fmtDate(b.session_date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.session_slot}`], ['Ram', b.ram_name], ['Fee', fmt(b.amount_ngn)]];
     openModal(`<div class="p-7 sm:p-9 text-center">
@@ -3660,7 +3904,7 @@
     d.group_buys.forEach((g) => items.push({
       key: 'g' + g.id, kind: 'group', type: 'group_buys', id: g.id, ref: g.code, created_at: g.created_at, status: g.status, icon: 'users', amount: g.total_ngn,
       title: `${g.shares}-way Share-a-Ram · ${g.animal_name}`, tag: g.animal_id,
-      meta: `${g.organiser_name || g.participants[0]?.name || 'Organiser'} + ${g.shares - 1} · ${fmt(g.per_person_ngn)} each · ${Number(g.meat_share_kg).toFixed(1)}kg per share`,
+      meta: `${g.organiser_name || g.participants[0]?.name || 'Organiser'} + ${g.shares - 1} · ${fmt(g.per_person_ngn)} each · ${Number(g.meat_share_kg).toFixed(1)}kg per share${g.participants.some((x) => x.paid) ? ` · ${g.participants.filter((x) => x.paid).length}/${g.shares} paid` : ''}`,
     }));
     d.raise_plans.forEach((p) => items.push({
       key: 'r' + p.id, kind: 'raise', type: 'raise_plans', id: p.id, ref: p.ref, created_at: p.created_at, status: p.status, icon: 'sprout', amount: p.paid_today_ngn, per: ' today',
@@ -3670,7 +3914,7 @@
     d.sport_bookings.forEach((b) => items.push({
       key: 's' + b.id, kind: 'sport', type: 'sport_bookings', id: b.id, ref: b.ref, created_at: b.created_at, status: b.status, icon: b.booking_type === 'entry' ? 'swords' : b.booking_type === 'spectator' ? 'armchair' : 'dumbbell', amount: b.amount_ngn,
       title: b.booking_type === 'entry' ? `Fight entry · ${b.ram_name} (${sportClass(b.weight_class)})` : b.booking_type === 'spectator' ? `${b.seats} ${b.seat_tier} seats · ${b.event_name}` : `Gym session · ${b.ram_name}`, tag: null,
-      meta: `${b.name} · ${b.booking_type === 'gym' ? `${fmtDate(b.session_date, { day: 'numeric', month: 'short' })} ${b.session_slot}` : `${b.event_name} · ${fmtDate(b.event_date, { day: 'numeric', month: 'short' })}`}`,
+      meta: `${b.name} · ${b.booking_type === 'gym' ? `${fmtDate(b.session_date, { day: 'numeric', month: 'short' })} ${b.session_slot}` : `${b.event_name} · ${fmtDate(b.event_date, { day: 'numeric', month: 'short' })}`}${b.package_ngn ? ' · + fight-week package' : ''}`,
     }));
     d.challenges.forEach((c) => items.push({
       key: 'c' + c.id, kind: 'challenge', type: 'challenges', id: c.id, ref: c.ref, created_at: c.created_at, status: c.status, icon: 'swords', amount: null, muted: 'Matchmaking',
@@ -5288,6 +5532,11 @@
       const id = act.dataset.id;
       switch (act.dataset.action) {
         case 'open-animal': openAnimal(id); break;
+        case 'split-open': openSplitPage(act.dataset.code); break;
+        case 'split-back': if (!openSplitPage(state.splitView?.code, state.splitView?.payload)) closeModal(); break;
+        case 'split-pay': openSharePayment(Number(act.dataset.share)); break;
+        case 'split-method': openSharePayment(Number(act.dataset.share), act.dataset.method); break;
+        case 'split-pay-confirm': confirmSharePayment(act, Number(act.dataset.share), act.dataset.method); break;
         case 'open-passport': e.stopPropagation(); openPassport(id); break;
         case 'open-animal-360': e.stopPropagation(); openAnimal(id, 'spin'); break;
         case 'scroll-showroom': scrollToEl($('#showroom')); break;

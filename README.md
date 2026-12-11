@@ -4,7 +4,7 @@ A web platform and local backend for **Suprema Livestock & Genetics** and its si
 
 | Mode | Who it's for | What it does |
 |---|---|---|
-| **Customer Storefront** | Buyers, diaspora owners, breeders, fight teams | Showroom with Buy now or **Reserve & Hold (up to 50 days)** (2×2 compact grid and a bottom tab bar on phones), **doorstep delivery by Lagos LGA** (address auto-detects the LGA; the fee appears only in the order summary), Share-a-Ram for **2–10 households** (search and category filters, a live split summary, 2-step wizard on phones, optional account, remarks), **Buy & Raise** subscriptions (6–24 months), Agro-Store with Retail / Wholesale / Bulk pricing and pro equipment, Genetics & AI, **Ram Fighting & Sports** (fight slots, challenges, visiting-team hospitality, gym + live cam), About & social |
+| **Customer Storefront** | Buyers, diaspora owners, breeders, fight teams | Showroom with Buy now or **Reserve & Hold (up to 50 days)** (2×2 compact grid and a bottom tab bar on phones), **doorstep delivery by Lagos LGA** (address auto-detects the LGA; the fee appears only in the order summary), Share-a-Ram for **2–10 households** (search and category filters, a live split summary, 2-step wizard on phones, optional account, remarks, and a **shareable split page** listing everyone in the split with a **demo Pay my share** flow: card, transfer or USSD, no money moves), **Buy & Raise** subscriptions (6–24 months), Agro-Store with Retail / Wholesale / Bulk pricing and pro equipment, Genetics & AI, **Ram Fighting & Sports** (fight slots with an optional **fight-week package**: hospitality suite, feeding, vet checks, treadmill gym and handler room; challenges, visiting-team hospitality, gym + live cam), About & social |
 | **Reception Kiosk** | Walk-in customers at the front desk | Oversized tablet catalogue, Buy now or Reserve & Hold with a 1–50 day deadline slider, Buy & Raise intake, cashier code + QR, auto-reset |
 | **Suprema Command** | Owner, managers, staff | One-click **View as** Owner / Manager / Supervisor / Receptionist / Geneticist / Farm Worker, each with its own panels and KPIs; live feed with status toggles; staff reports routed up the chain with Mark Reviewed; **CRM & Loyalty** (VIP Gold / Loyal Silver tiers, seasonal gift campaigns) |
 
@@ -99,6 +99,7 @@ start.ps1 / start.cmd   one-command launcher
 | PATCH | `/api/orders/{id}` | `Pending → Dispatched → Completed` (Completed marks the animal Sold) |
 | GET / POST | `/api/group-buys` | List / create Share-a-Ram splits (reserves the animal, returns a share link that opens the split, `…/#/split/SUP-XXXX`) |
 | PATCH | `/api/group-buys/{id}` | Split status |
+| POST | `/api/group-buys/{code}/pay` | Demo payment for one share `{ "share": 3, "method": "card" \| "transfer" \| "ussd" }` (409 if already paid; share 1 pays the organiser's share) |
 | GET / POST | `/api/ai-bookings` | AI sessions (deduct banked straws) and waitlist sign-ups |
 | PATCH | `/api/ai-bookings/{id}` | `Pending → Confirmed → Completed` |
 | GET / POST | `/api/wholesale` | Wholesale / bulk requests (One-off, Weekly, Bi-weekly, Monthly) at 12% (10+) / 20% (50+) off |
@@ -106,7 +107,7 @@ start.ps1 / start.cmd   one-command launcher
 | PATCH | `/api/maternity/{id}` | Advance a female to the next ward stage |
 | PATCH | `/api/agro-stock/{id}` | `{ "delta": -1 \| 10, "reason": "…" }` stock movement with audit log |
 | GET / POST / PATCH | `/api/raise-plans` | Buy & Raise plans: starter + 6/12/18/24 months + care plan; server computes ready date, projected weight and costs |
-| GET / POST / PATCH | `/api/sport-bookings` | Fight entries (weight class + live slot limits, 409 when full), spectator seats, gym sessions |
+| GET / POST / PATCH | `/api/sport-bookings` | Fight entries (weight class + live slot limits, 409 when full; optional `package_services`, `package_nights`, `package_handlers` priced by the server), spectator seats, gym sessions |
 | GET / POST / PATCH | `/api/challenges` | Challenges against ranked contenders (must be in the same weight class) |
 | GET / POST / PATCH | `/api/hospitality` | Visiting-team stabling, feeding, vet checks, gym access and handler rooms (quote per ram/handler per night) |
 | GET / POST | `/api/reports` | Staff work summaries, auto-routed up the chain; `?role=` returns that role's inbox |
@@ -170,6 +171,10 @@ The About section's "Tour our clean indoor pens" card plays `public/assets/video
 Push to GitHub, then set **Settings → Pages → Source: GitHub Actions**. The included workflow publishes `public/`. With no backend there, the footer shows *Online Static Demo Mode* and everything still works, saved per visitor in `localStorage`.
 
 ---
+
+### Share-a-Ram links work on any phone
+
+The link the organiser shares (WhatsApp or copy) carries the split itself: the animal, the amounts, and each person's name and LGA (never addresses or phone numbers). A friend who taps it sees the split page with everyone in it and can pay their share, even on a phone that has never opened the site. In the online demo each phone keeps its own payments; with the server running (`start.ps1 -Lan`), payments go to the shared database and appear in Command for everyone.
 
 ### Make sure the live site shows what's on your PC
 

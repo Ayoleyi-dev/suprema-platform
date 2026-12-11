@@ -443,6 +443,26 @@
                     <label class="field"><span class="label">Owner / stable</span><input class="input" name="owner_name" required minlength="2" maxlength="80" aria-label="Owner or stable"></label>
                     <label class="field"><span class="label">Phone / WhatsApp</span><input class="input" name="owner_phone" type="tel" required minlength="7" maxlength="24" aria-label="Owner phone"></label>
                   </div>
+                  <!-- Optional fight-week package: a hospitality suite for the ram before the bout -->
+                  <div data-sp-package class="sp-package mt-5">
+                    <label class="pkg-toggle">
+                      <input type="checkbox" name="pkg_on" data-sp-pkg-toggle>
+                      <span class="account-box" aria-hidden="true"><i data-lucide="check"></i></span>
+                      <span class="min-w-0"><span class="font-bold text-forest">Add a fight-week package</span> <span class="badge badge-soft align-middle">Optional</span>
+                        <span class="text-xs text-ink-500 block mt-1">A hospitality suite for your ram before the bout: secure stabling, feeding, vet checks and treadmill gym, plus a room for the handler.</span></span>
+                    </label>
+                    <div data-sp-pkg-body class="mt-4" hidden>
+                      <div class="grid grid-cols-2 gap-3">
+                        <div class="field"><span class="label">Nights at Suprema</span>
+                          <div class="qty-row is-light"><button type="button" class="qty-btn" data-sp-pkg-step="pkg_nights" data-dir="-1" aria-label="One night fewer"><i data-lucide="minus"></i></button><input class="input qty-input" name="pkg_nights" type="number" min="1" max="14" value="2" aria-label="Nights at Suprema"><button type="button" class="qty-btn" data-sp-pkg-step="pkg_nights" data-dir="1" aria-label="One more night"><i data-lucide="plus"></i></button></div>
+                        </div>
+                        <div class="field" data-sp-pkg-handlers-field><span class="label">Handlers staying</span>
+                          <div class="qty-row is-light"><button type="button" class="qty-btn" data-sp-pkg-step="pkg_handlers" data-dir="-1" aria-label="One handler fewer"><i data-lucide="minus"></i></button><input class="input qty-input" name="pkg_handlers" type="number" min="1" max="10" value="1" aria-label="Handlers staying"><button type="button" class="qty-btn" data-sp-pkg-step="pkg_handlers" data-dir="1" aria-label="One more handler"><i data-lucide="plus"></i></button></div>
+                        </div>
+                      </div>
+                      <div class="grid sm:grid-cols-2 gap-2 mt-3" id="sp-pkg-checks"></div>
+                    </div>
+                  </div>
                   <div data-sp-spectator class="grid sm:grid-cols-2 gap-4 mt-5" hidden>
                     <label class="field"><span class="label">Your name</span><input class="input" name="spec_name" required minlength="2" maxlength="80" aria-label="Spectator name"></label>
                     <label class="field"><span class="label">Phone / WhatsApp</span><input class="input" name="spec_phone" type="tel" required minlength="7" maxlength="24" aria-label="Spectator phone"></label>

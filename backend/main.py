@@ -248,8 +248,17 @@ class SportBookingIn(Strict):
     session_date: date | None = None
     session_slot: str = ""
     notes: str = Field("", max_length=300)
+    # Optional fight-week package (fight entries only): hospitality services for this ram.
+    package_services: list[str] = Field(default_factory=list, max_length=10)
+    package_nights: int = Field(0, ge=0, le=14)
+    package_handlers: int = Field(0, ge=0, le=10)
 
     check_phone = field_validator("phone")(_phone)
+
+
+class SharePaymentIn(Strict):
+    share: int = Field(ge=1, le=10)
+    method: Literal["card", "transfer", "ussd"]
 
 
 class ChallengeIn(Strict):
@@ -652,6 +661,28 @@ def update_group_buy(group_buy_id: int, body: StatusIn):
     return {"group_buy": result["record"], "metrics": result["metrics"]}
 
 
+@app.post("/api/group-buys/{code}/pay")
+def pay_group_share(code: str, body: SharePaymentIn):
+    """Demo payment for one share of a split (no money moves): marks that person as paid."""
+    with db.transaction() as conn:
+        gb = one(conn, "SELECT * FROM group_buys WHERE code = ?", [code.upper()], f"Split {code} not found.")
+        people = gb["participants"]
+        if body.share > len(people):
+            raise HTTPException(status_code=422, detail=f"This split has {len(people)} shares.")
+        person = people[body.share - 1]
+        if person.get("paid"):
+            raise HTTPException(status_code=409, detail=f"{person['name']}'s share is already paid.")
+        amount = gb["organiser_share_ngn"] if body.share == 1 and gb.get("organiser_share_ngn") else gb["per_person_ngn"]
+        ts = db.now_iso()
+        ref = f"PAY-{gb['code'][4:]}-{body.share}"
+        person.update(paid=True, paid_at=ts, pay_ref=ref, pay_method=body.method, paid_ngn=amount)
+        conn.execute("UPDATE group_buys SET participants = ?, updated_at = ? WHERE id = ?", [db.dumps(people), ts, gb["id"]])
+        group_buy = one(conn, "SELECT * FROM group_buys WHERE id = ?", [gb["id"]], "Split not found.")
+        return {"group_buy": group_buy, "payment": {"ref": ref, "share": body.share, "amount_ngn": amount, "method": body.method,
+                                                     "name": person["name"], "paid_at": ts},
+                "metrics": compute_metrics(conn)}
+
+
 @app.get("/api/ai-bookings")
 def list_ai_bookings():
     with db.session() as conn:
@@ -837,6 +868,20 @@ def create_sport_booking(body: SportBookingIn):
                 if taken >= cap["capacity"]:
                     raise HTTPException(status_code=409, detail=f"{cls['label']} ({cls['range']}) is full for {event['name']}. Try another event date.")
                 row.update(weight_class=cls["id"], amount_ngn=event["entry_fee_ngn"])
+                if body.package_services:
+                    known = {s["id"] for s in sports.get("hospitality_services", [])}
+                    unknown = [s for s in body.package_services if s not in known]
+                    if unknown:
+                        raise HTTPException(status_code=422, detail="Please choose package services from the list.")
+                    if body.package_nights < 1:
+                        raise HTTPException(status_code=422, detail="Choose at least 1 night for the fight-week package.")
+                    handlers = body.package_handlers if "lodging" in body.package_services else 0
+                    if "lodging" in body.package_services and handlers < 1:
+                        raise HTTPException(status_code=422, detail="Handler accommodation needs at least 1 handler.")
+                    quote = rules.hospitality_quote(meta, 1, handlers, body.package_nights, body.package_services)
+                    row.update(package={"services": [l["service"] for l in quote["lines"]], "nights": body.package_nights,
+                                        "handlers": handlers, "lines": quote["lines"]},
+                               package_ngn=quote["est_total_ngn"], amount_ngn=event["entry_fee_ngn"] + quote["est_total_ngn"])
             else:
                 tier = next((t for t in sports.get("seat_tiers", []) if t["id"] == body.seat_tier), None)
                 if tier is None:
@@ -864,6 +909,8 @@ def create_sport_booking(body: SportBookingIn):
                        amount_ngn=session["price_ngn"])
         ts = db.now_iso()
         row.update(created_at=ts, updated_at=ts)
+        if "package" in row:
+            row["package"] = db.dumps(row["package"])
         booking_id = insert(conn, "sport_bookings", row)
         booking = set_ref(conn, "sport_bookings", booking_id, f"SPT-{6000 + booking_id}")
         return {"booking": booking, "metrics": compute_metrics(conn)}

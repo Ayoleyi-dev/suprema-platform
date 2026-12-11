@@ -5123,7 +5123,7 @@
       const bar = document.createElement('div');
       bar.className = 'update-bar';
       bar.setAttribute('role', 'status');
-      bar.innerHTML = '<i data-lucide="refresh-cw"></i><span>A newer version of Suprema is available.</span><button type="button" class="btn btn-gold btn-sm">Refresh</button>';
+      bar.innerHTML = '<i data-lucide="refresh-cw"></i><span>A newer version is available</span><button type="button" class="btn btn-gold btn-sm">Refresh</button>';
       $('button', bar).addEventListener('click', () => {
         // A new address skips any copy of the page the phone kept; the hash keeps the same screen.
         const u = new URL(location.href); u.searchParams.set('v', v.build); location.replace(u.toString());

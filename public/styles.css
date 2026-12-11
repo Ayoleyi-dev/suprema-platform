@@ -1450,3 +1450,12 @@ body.has-overlay { overflow: hidden; }
 @media (max-width: 640px) { .share-chips { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; } .share-chips button { height: 42px; } }
 /* Receipt header: keep the brand line clear of the close button on phones */
 @media (max-width: 640px) { .receipt-brand { padding: 0 44px; flex-wrap: wrap; text-align: center; letter-spacing: .2em; } }
+
+/* "A newer version is available" notice (published site only) */
+.update-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 95; display: flex; align-items: center; gap: 10px;
+  max-width: calc(100% - 24px); padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--forest); color: #F9F8F4; font-size: 14px; font-weight: 600;
+  border: 1px solid rgba(200,155,60,.5); box-shadow: 0 18px 40px -16px rgba(0,0,0,.7); animation: panelIn .35s var(--ease) both; }
+.update-bar svg { width: 18px; height: 18px; color: var(--gold-300); flex: none; }
+.update-bar span { min-width: 0; }
+.update-bar .btn { flex: none; }
+@media (max-width: 640px) { body[data-mode="storefront"] .update-bar { bottom: calc(80px + env(safe-area-inset-bottom)); } .update-bar { font-size: 13px; } }

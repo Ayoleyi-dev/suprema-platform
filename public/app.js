@@ -5105,11 +5105,42 @@
   }
 
   /* ======================================================= STATUS & SYNC */
+  /* Which version of the site this is. The GitHub Pages deploy stamps the commit id into index.html
+     and writes version.json; a copy opened from this PC shows "local". Phones that already have the
+     site open check version.json every few minutes and offer a refresh when a newer version is out. */
+  const metaContent = (name) => document.querySelector(`meta[name="${name}"]`)?.content || '';
+  const BUILD = /^[0-9a-f]{7,40}$/i.test(metaContent('suprema-build')) ? metaContent('suprema-build') : 'local';
+  const BUILT = /^\d{4}-\d\d-\d\dT/.test(metaContent('suprema-built')) ? metaContent('suprema-built') : '';
+  let updateOffered = false;
+  async function checkForUpdate() {
+    if (BUILD === 'local' || updateOffered || !/^https?:$/.test(location.protocol)) return false;
+    try {
+      const r = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) return false;
+      const v = await r.json();
+      if (!v.build || v.build === BUILD) return false;
+      updateOffered = true;
+      const bar = document.createElement('div');
+      bar.className = 'update-bar';
+      bar.setAttribute('role', 'status');
+      bar.innerHTML = '<i data-lucide="refresh-cw"></i><span>A newer version of Suprema is available.</span><button type="button" class="btn btn-gold btn-sm">Refresh</button>';
+      $('button', bar).addEventListener('click', () => {
+        // A new address skips any copy of the page the phone kept; the hash keeps the same screen.
+        const u = new URL(location.href); u.searchParams.set('v', v.build); location.replace(u.toString());
+      });
+      document.body.appendChild(bar);
+      icons(bar);
+      return true;
+    } catch (e) { return false; /* offline for a moment: try again later */ }
+  }
+
   function renderStatus() {
     const el = $('#api-status');
     el.classList.toggle('is-live', state.live);
     el.classList.toggle('is-static', !state.live);
     $('.api-text', el).textContent = state.live ? 'Live API Connected' : 'Online Static Demo Mode';
+    $('#build-stamp').textContent = BUILD === 'local' ? 'Version: local copy on this computer'
+      : `Version ${BUILD}${BUILT ? ` · published ${new Date(BUILT).toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} WAT` : ''}`;
     $('#api-detail').textContent = state.live
       ? `FastAPI · SQLite (suprema.db) · ${state.apiBase ? state.apiBase.replace(/^https?:\/\//, '') : location.host}`
       : 'No backend detected: running on seed data, changes saved in this browser';
@@ -5474,6 +5505,9 @@
         if (!state.live || document.hidden) return;
         if (await Data.sync()) maybeRerender();
       }, 5000);
+      setTimeout(checkForUpdate, 8000);
+      setInterval(() => { if (!document.hidden) checkForUpdate(); }, 180000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
       console.info(`[suprema] ${state.live ? 'Live API Connected' : 'Online Static Demo Mode'}`);
     } catch (err) {
       console.error('[suprema] boot failed', err);
@@ -5485,7 +5519,7 @@
   }
 
   /* Read-only handle for automated checks (parity tests drive the same Data facade the UI uses). */
-  window.SupremaApp = { Data, Rules, state, LocalStore };
+  window.SupremaApp = { Data, Rules, state, LocalStore, BUILD, checkForUpdate };
 
   if (!SEED) {
     document.body.classList.remove('is-loading');

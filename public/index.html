@@ -2,6 +2,9 @@
 <html lang="en-NG">
 <head>
   <meta charset="utf-8">
+  <!-- Filled in by the GitHub Pages deploy (commit id + time); a local copy keeps the placeholders. -->
+  <meta name="suprema-build" content="__BUILD__">
+  <meta name="suprema-built" content="__BUILT__">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Suprema · Genetics • Livestock • Sports · Lagos</title>
   <meta name="description" content="Healthy, vet-approved livestock at fair fixed prices, Share-a-Ram group buys, Buy &amp; Raise plans, agro-nutrition, elite genetics and the Suprema Sports &amp; Arena, in Lagos, Nigeria.">
@@ -63,7 +66,7 @@
   <script>supremaLib('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js', 'vendor/qrcode-generator-1.4.4.min.js')</script>
   <script>window.qrcode || document.write('<script src="vendor/qrcode-generator-1.4.4.min.js"><\/script>')</script>
 
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=__BUILD__">
 </head>
 <body class="bg-ivory text-ink font-sans antialiased is-loading" data-mode="storefront">
 
@@ -797,6 +800,7 @@
       <div class="md:text-center">
         <div id="api-status" class="api-status" role="status" aria-live="polite"><span class="api-dot"></span><span class="api-text">Connecting…</span></div>
         <p class="text-xs mt-2 text-ivory/45" id="api-detail"></p>
+        <p class="text-[11px] mt-1 text-ivory/35" id="build-stamp"></p>
       </div>
       <div class="md:text-right text-xs space-y-1">
         <p>© <span id="year">2026</span> Suprema Livestock &amp; Genetics. All prices fixed &amp; VAT-inclusive.</p>
@@ -831,8 +835,8 @@
       if (s && !s.classList.contains('is-done')) { s.classList.add('is-done'); document.body.classList.remove('is-loading'); }
     }, 6000);
   </script>
-  <script src="seed_data.js"></script>
-  <script src="app.js"></script>
-  <script src="lightbox.js"></script>
+  <script src="seed_data.js?v=__BUILD__"></script>
+  <script src="app.js?v=__BUILD__"></script>
+  <script src="lightbox.js?v=__BUILD__"></script>
 </body>
 </html>

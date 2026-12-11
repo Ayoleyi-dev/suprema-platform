@@ -171,6 +171,16 @@ Push to GitHub, then set **Settings → Pages → Source: GitHub Actions**. The 
 
 ---
 
+### Make sure the live site shows what's on your PC
+
+1. Commit and `git push`. GitHub publishes in about a minute.
+2. Run `python tools/check_live.py`. It checks the site can be reached, compares every file in `public/` with what the live site serves, and explains any difference (uncommitted changes, unpushed commits, GitHub still publishing).
+3. The footer of every page shows its version (`Version 4d850bc · published …`; a copy opened from this PC says *local copy*), so you can compare a friend's phone with your PC at a glance.
+
+Each deploy stamps the commit id into `index.html` (`?v=` on `app.js`, `styles.css`, `seed_data.js`, `lightbox.js`) and writes `version.json`, so phones never mix old and new files. GitHub lets phones keep a page for up to 10 minutes; pages that are already open check `version.json` every 3 minutes and show *A newer version of Suprema is available · Refresh*.
+
+If a phone shows Safari's own "can't connect to the server" page with `ayoleyi-dev.github.io` in the address bar, the phone never reached GitHub, so no code ran yet: switch between Wi-Fi and mobile data, turn off VPN / iCloud Private Relay / content blockers, or join a hotspot that works. For a venue with no reliable internet, run `.\start.ps1 -Lan` and put phones on the laptop's Wi-Fi or hotspot: the QR codes then open the laptop itself.
+
 ## Brand logo
 
 `public/assets/img/suprema-logo-3d.png` is the official logo (web-optimised) and `suprema-crest.png` / `.jpg` is its ram medallion, used for the header, kiosk, footer and favicon. They are generated from the full-resolution original kept in the git-ignored `raw_brand/` folder:

@@ -4222,7 +4222,7 @@
     const statusBadge = /available|cleared|banked/i.test(p.status) ? 'badge-green' : /reserved|pregnant|quarantine|mother/i.test(p.status) ? 'badge-amber' : 'badge-soft';
     openDrawer(`
       <div class="passport-head">
-        <img class="brand-watermark" src="assets/img/suprema-logo-3d.png" alt="" aria-hidden="true">
+        <img class="brand-watermark" src="assets/img/suprema-logo-3d.jpg" alt="" aria-hidden="true">
         <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Suprema Digital Animal Passport</p>
         <div class="passport-top mt-5 flex items-start gap-5">
           <div class="flex-1 min-w-0">
@@ -5482,6 +5482,16 @@
     if (window.ResizeObserver) new ResizeObserver(setHeaderHeight).observe(header);
   }
 
+  /* Video posters far down the page load as the visitor scrolls near them, so a phone's first
+     load spends its bandwidth on what is on screen. */
+  function deferPosters() {
+    const vids = $$('video[data-poster]');
+    const show = (v) => { v.poster = v.dataset.poster; v.removeAttribute('data-poster'); };
+    if (!('IntersectionObserver' in window)) { vids.forEach(show); return; }
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { show(e.target); io.unobserve(e.target); } }), { rootMargin: '800px 0px' });
+    vids.forEach((v) => io.observe(v));
+  }
+
   /* ================================================================ BOOT */
   async function boot() {
     try {
@@ -5505,6 +5515,7 @@
         if (!state.live || document.hidden) return;
         if (await Data.sync()) maybeRerender();
       }, 5000);
+      deferPosters();
       setTimeout(checkForUpdate, 8000);
       setInterval(() => { if (!document.hidden) checkForUpdate(); }, 180000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });

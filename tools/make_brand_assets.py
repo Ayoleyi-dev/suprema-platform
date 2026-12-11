@@ -6,7 +6,7 @@ Writes to public/assets/img/:
     suprema-crest.png    circular ram medallion with a transparent surround (header, kiosk, favicon)
     suprema-crest.jpg    the same medallion as a square on the emerald wall (places that need a JPEG)
     suprema-logo-3d.png  the full logo, optimised for the web (About showcase, watermarks)
-    suprema-logo-3d.jpg  the same logo as JPEG, kept for pages cached before the PNG switch
+    suprema-logo-3d.jpg  the same logo as JPEG, about a quarter of the size (used on the page)
 
 The medallion is found automatically (the first block of gold on the left, before the wordmark),
 so any version of the logo at any size can be processed the same way. Needs Pillow.

@@ -1308,7 +1308,7 @@ body.has-overlay { overflow: hidden; }
 /* Faint 3D sign behind the Command header and the passport header (fades out towards the text). */
 .command-top { position: relative; overflow: hidden; }
 .command-top::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: min(780px, 68%); pointer-events: none; opacity: .22;
-  background: url("assets/img/suprema-logo-3d.png") center / contain no-repeat; mix-blend-mode: screen;
+  background: url("assets/img/suprema-logo-3d.jpg") center / contain no-repeat; mix-blend-mode: screen;
   -webkit-mask-image: linear-gradient(to left, #000 30%, transparent 96%); mask-image: linear-gradient(to left, #000 30%, transparent 96%); }
 .command-top > * { position: relative; z-index: 1; }
 .passport-head { position: relative; overflow: hidden; }

@@ -18,14 +18,12 @@
     }, true);
   </script>
 
-  <!-- Asset loader. Served from this machine / local network / file:// (the live demo): pinned
-       vendor copies, so venue Wi-Fi can never stall the page. Hosted (e.g. GitHub Pages): CDN first,
-       with the vendor copy as an automatic fallback. -->
+  <!-- Asset loader: always the pinned vendor copies served with the site, so the page needs only
+       one host. Third-party CDNs (Tailwind, jsDelivr, cdnjs, Google Fonts) stalled or blocked on some
+       phone networks would hold the page on a blank screen, since these scripts block rendering. -->
   <script>
     (function () {
-      var h = location.hostname;
-      window.SUPREMA_LOCAL_ASSETS = location.protocol === 'file:' || h === '' || h === 'localhost' || h === '127.0.0.1' ||
-        /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h) || /\.local$/.test(h);
+      window.SUPREMA_LOCAL_ASSETS = true;
       window.supremaLib = function (cdn, local) {
         document.write('<script src="' + (window.SUPREMA_LOCAL_ASSETS ? local : cdn) + '"><\/script>');
       };

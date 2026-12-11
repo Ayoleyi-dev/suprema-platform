@@ -48,7 +48,7 @@ On load, `public/app.js` pings `/api/health`:
 
 `public/seed_data.js` is the **single source of truth**: `backend/seed.py` loads the same file into SQLite, so both modes always start identical.
 
-**Assets:** served from this machine or the local network (localhost, LAN IP or `file://`), the page loads pinned copies of Tailwind, Lucide, Chart.js, the QR generator and the fonts from `public/vendor/`, so venue Wi-Fi can't stall it. When hosted elsewhere, it loads them from the CDNs and falls back to the vendor copies automatically.
+**Assets:** the page always loads pinned copies of Tailwind, Lucide, Chart.js, the QR generator and the fonts from `public/vendor/`, wherever it is served (localhost, LAN IP, `file://` or GitHub Pages). It never waits on a third-party CDN, so a phone network that blocks or stalls one can't leave the page blank.
 
 ---
 

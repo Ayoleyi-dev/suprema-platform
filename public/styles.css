@@ -1350,17 +1350,62 @@ body.has-overlay { overflow: hidden; }
 .share-chips { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
 .share-chips button { height: 38px; border-radius: 10px; font-weight: 800; font-size: 14px; color: var(--forest); background: #fff; border: 1px solid var(--line); transition: all .15s; }
 .share-chips button[aria-checked="true"] { background: var(--forest); color: var(--gold-300); border-color: var(--forest); }
-/* Participant cards: name + address on top, LGA + remark below */
-.p-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "num name address" "num lga remark"; }
+/* Participant cards: name + delivery-or-pickup, then address + LGA (or the pickup note), then share + remark */
+.p-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 1.3fr); grid-template-areas: "num name handover" "num address lga" "num remark remark"; }
+.p-row.is-custom { grid-template-areas: "num name handover" "num address lga" "num share remark"; }
 .p-row .p-num { grid-area: num; }
-.p-row .p-field:nth-of-type(1) { grid-area: name; }
+.p-row .p-name { grid-area: name; }
+.p-row .p-handover { grid-area: handover; }
 .p-row .p-address { grid-area: address; }
 .p-row .p-lga { grid-area: lga; }
-.p-row .p-field:last-child { grid-area: remark; }
+.p-row .p-pickup { grid-area: address; grid-column: 2 / -1; }
+.p-row .p-share { grid-area: share; }
+.p-row .p-remark { grid-area: remark; }
 .p-row .lga-hint { display: block; font-size: 11px; margin-top: 2px; min-height: 0; }
 @media (max-width: 768px) {
-  .p-row { grid-template-columns: 1fr; grid-template-areas: "num" "name" "address" "lga" "remark"; }
+  .p-row, .p-row.is-custom { grid-template-columns: 1fr; grid-template-areas: "num" "name" "handover" "address" "lga" "share" "remark"; }
+  .p-row .p-pickup { grid-column: auto; }
 }
+/* Tablets: the column is too narrow for % and ₦ side by side, so the share gets its own line. */
+@media (min-width: 769px) and (max-width: 1180px) {
+  .p-row.is-custom { grid-template-areas: "num name handover" "num address lga" "num share share" "num remark remark"; }
+}
+.share-pair { max-width: 440px; }
+.seg-handover { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.seg-handover button { justify-content: center; padding: 0 8px; }
+.p-pickup { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #fff; border: 1px dashed rgba(200,155,60,.65); font-size: 13px; font-weight: 600; color: var(--forest); }
+.p-pickup svg { width: 16px; height: 16px; flex: none; color: var(--gold-700); }
+/* Custom shares: % and ₦ side by side, each updating the other */
+.share-pair { display: flex; align-items: center; gap: 6px; }
+.share-box { position: relative; display: block; flex: 1 1 0; min-width: 0; }
+.share-box.is-ngn { flex-grow: 1.7; }
+.share-box .input { padding-right: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.share-box.is-ngn .input { padding-right: 12px; padding-left: 30px; }
+.share-box > span { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); font-weight: 800; color: var(--gold-700); pointer-events: none; }
+.share-box.is-ngn > span { right: auto; left: 12px; }
+.share-eq { font-weight: 800; color: var(--ink-500); }
+.share-meat { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-500); }
+.p-row.is-low .share-box .input { border-color: #B45309; }
+.p-row.is-low .share-meat { color: #B45309; }
+/* "70% of 100% taken": one segment per person, the rest open (striped) or still to share out */
+.gb-alloc { padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid rgba(200,155,60,.45); }
+.alloc-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.alloc-line { font-size: 14px; font-weight: 600; color: var(--forest); }
+.alloc-line b { font-family: "Playfair Display", Georgia, serif; font-size: 24px; }
+.alloc-line span { color: var(--ink-500); }
+.alloc-bar { display: flex; height: 14px; margin-top: 10px; border-radius: 99px; background: var(--ivory-300); overflow: hidden; }
+.alloc-bar > span { flex: none; height: 100%; box-shadow: inset -2px 0 0 #fff; transition: width .3s var(--ease); }
+.alloc-bar > .is-open { background: repeating-linear-gradient(135deg, rgba(200,155,60,.4) 0 6px, rgba(200,155,60,.12) 6px 12px); box-shadow: none; }
+.alloc-bar > .is-empty { background: transparent; box-shadow: none; }
+.alloc-bar.is-over { box-shadow: 0 0 0 2px #B45309; }
+.alloc-bar.is-dark { margin-top: 16px; background: rgba(249,248,244,.12); }
+.alloc-bar.is-dark > span { box-shadow: inset -2px 0 0 #0D2B1D; }
+.alloc-status { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.alloc-status svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }
+.alloc-status.is-ok { color: #14653D; }
+.alloc-status.is-warn { color: #B45309; }
+.share-chips.has-one { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+@media (max-width: 640px) { .share-chips.has-one { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 /* Phone Showroom: app-style bottom tab bar, single-line filters, 2×2 grid */
 .bottom-nav { display: none; }
@@ -1498,6 +1543,36 @@ body.has-overlay { overflow: hidden; }
   .split-person { padding: 10px; gap: 10px; }
   .split-person .btn-sm { padding: 0 10px; font-size: 12px; }
 }
+/* Paid, waiting to pay and open, in one bar with a key */
+.split-bar.is-stacked { display: flex; height: 12px; }
+.split-bar.is-stacked span { flex: none; border-radius: 0; background: none; }
+.split-bar.is-stacked .is-paid { background: #1E7A4C; }
+.split-bar.is-stacked .is-claimed { background: var(--gold); }
+.split-bar.is-stacked .is-open, .split-key .k-open { background: repeating-linear-gradient(135deg, rgba(200,155,60,.45) 0 6px, rgba(200,155,60,.14) 6px 12px); }
+.split-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; font-weight: 600; color: var(--ink-500); }
+.split-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.split-key .k-paid { background: #1E7A4C; }
+.split-key .k-claimed { background: var(--gold); }
+.split-key .k-open { box-shadow: inset 0 0 0 1px rgba(200,155,60,.6); }
+.split-open { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; background: var(--gold-100); border: 1px solid rgba(200,155,60,.55); }
+.split-open-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #fff; color: var(--gold-700); }
+.split-open-icon svg { width: 20px; height: 20px; }
+.split-open.is-closed { background: var(--ivory); border-color: var(--line); }
+.split-joined { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--gold-100); color: var(--gold-700); font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; vertical-align: 2px; }
+@media (max-width: 640px) {
+  .split-open { flex-wrap: wrap; }
+  .split-open .btn { width: 100%; justify-content: center; }
+}
+/* Joining: pick a part in 10% steps, or all that's left */
+.join-sizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+.join-sizes button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 1px solid var(--line); text-align: left; transition: all .15s; }
+.join-sizes b { font-family: "Playfair Display", Georgia, serif; font-size: 20px; color: var(--forest); }
+.join-sizes span { font-size: 13px; font-weight: 700; color: var(--forest); }
+.join-sizes small { font-size: 11px; color: var(--ink-500); }
+.join-sizes button[aria-checked="true"] { background: var(--forest); border-color: var(--forest); }
+.join-sizes button[aria-checked="true"] b, .join-sizes button[aria-checked="true"] span { color: var(--gold-300); }
+.join-sizes button[aria-checked="true"] small { color: rgba(249,248,244,.7); }
+.share-card-img { display: block; width: 100%; max-width: 420px; margin: 0 auto; border-radius: 16px; box-shadow: 0 18px 40px -24px rgba(7,25,15,.8); }
 
 /* ==========================================================================
    Large touch tablets (Galaxy Tab Ultra / iPad Pro class): about 800-1030px

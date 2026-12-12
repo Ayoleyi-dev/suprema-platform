@@ -144,9 +144,12 @@ class StatusIn(Strict):
 
 class ParticipantIn(Strict):
     name: str = Field(min_length=2, max_length=80)
-    address: str = Field(min_length=3, max_length=200)
+    # A delivery needs an address; someone collecting at the front desk leaves it blank.
+    fulfilment: Literal["delivery", "pickup"] = "delivery"
+    address: str = Field("", max_length=200)
     lga: str = Field("", max_length=40)
     remark: str = Field("", max_length=120)
+    amount_ngn: int | None = Field(None, ge=1)  # custom splits only: this person's share in naira
 
     @model_validator(mode="before")
     @classmethod
@@ -169,9 +172,22 @@ class OrganiserIn(Strict):
 
 class GroupBuyIn(Strict):
     animal_id: str
-    shares: int = Field(ge=2, le=10)
+    shares: int = Field(ge=1, le=10)
     participants: list[ParticipantIn]
     organiser: OrganiserIn | None = None
+    split_mode: Literal["equal", "custom"] = "equal"
+    open_ngn: int = Field(0, ge=0)  # custom splits: naira left open for others to join from the link
+
+
+class JoinSplitIn(Strict):
+    name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=7, max_length=24)
+    amount_ngn: int = Field(ge=1)
+    fulfilment: Literal["delivery", "pickup"] = "delivery"
+    address: str = Field("", max_length=200)
+    lga: str = Field("", max_length=40)
+
+    check_phone = field_validator("phone")(_phone)
 
 
 class AiBookingIn(Strict):
@@ -616,21 +632,56 @@ def list_group_buys():
         return {"group_buys": fetch_group_buys(conn)}
 
 
+def group_rules(meta: dict) -> dict:
+    """Share-a-Ram limits; databases seeded before custom shares fall back to the same defaults as app.js."""
+    g = meta.get("group_buy", {})
+    return {"lo": g.get("min_shares", 2), "hi": g.get("max_shares", 10),
+            "min_pct": g.get("min_share_pct", 10), "open_hours": g.get("open_hours", 48)}
+
+
+def check_handover(meta: dict, who: str, fulfilment: str, address: str, lga: str) -> None:
+    if fulfilment == "delivery" and len(address) < 3:
+        raise HTTPException(status_code=422, detail=f"{who}: please enter a Lagos address, or choose pickup.")
+    if lga and rules.lga_zone(meta, lga) is None:
+        raise HTTPException(status_code=422, detail=f"{who}: choose a Lagos LGA from the list.")
+
+
 @app.post("/api/group-buys", status_code=201)
 def create_group_buy(body: GroupBuyIn):
     if len(body.participants) != body.shares:
         raise HTTPException(status_code=422, detail=f"Please add exactly {body.shares} participants.")
+    custom = body.split_mode == "custom"
     with db.transaction() as conn:
         meta = db.get_meta(conn)
+        lim = group_rules(meta)
+        if not custom and not lim["lo"] <= body.shares <= lim["hi"]:
+            raise HTTPException(status_code=422, detail=f"Please check: Shares should be between {lim['lo']} and {lim['hi']}")
+        if not custom and body.open_ngn:
+            raise HTTPException(status_code=422, detail="Only a custom split can leave part of the animal open.")
         for i, p in enumerate(body.participants):
-            if p.lga and rules.lga_zone(meta, p.lga) is None:
-                raise HTTPException(status_code=422, detail=f"Participant {i + 1}: choose a Lagos LGA from the list.")
+            check_handover(meta, f"Participant {i + 1}", p.fulfilment, p.address, p.lga)
         animal = one(conn, "SELECT * FROM animals WHERE id = ?", [body.animal_id], f"Animal {body.animal_id} not found.")
         if animal["status"] != "Available":
             raise HTTPException(status_code=409, detail=f"{animal['id']} {animal['name']} is no longer available for a split.")
         dressing = meta.get("dressing_pct", {}).get(animal["category"], 0.48)
-        per_person, organiser_share = rules.split_shares(animal["price_ngn"], body.shares)
-        meat_share = rules.round1(animal["weight_kg"] * dressing / body.shares)
+        price = animal["price_ngn"]
+        meat_total = rules.round1(animal["weight_kg"] * dressing)
+        if custom:
+            amounts = [p.amount_ngn or 0 for p in body.participants]
+            problem = rules.custom_split_problem(price, amounts, body.open_ngn, lim["min_pct"], lim["hi"])
+            if problem:
+                raise HTTPException(status_code=422, detail=problem)
+            per_person, organiser_share, meat_share = 0, amounts[0], 0
+            meats = [rules.share_meat_kg(meat_total, a, price) for a in amounts]
+        else:
+            per_person, organiser_share = rules.split_shares(price, body.shares)
+            meat_share = rules.round1(animal["weight_kg"] * dressing / body.shares)
+            amounts = [organiser_share] + [per_person] * (body.shares - 1)
+            meats = [meat_share] * body.shares
+        people = [{"name": p.name, "fulfilment": p.fulfilment,
+                   "address": p.address if p.fulfilment == "delivery" else "",
+                   "lga": p.lga if p.fulfilment == "delivery" else "", "remark": p.remark,
+                   "amount_ngn": amounts[i], "meat_kg": meats[i]} for i, p in enumerate(body.participants)]
 
         code = ""
         for _ in range(20):
@@ -639,11 +690,13 @@ def create_group_buy(body: GroupBuyIn):
                 break
         ts = db.now_iso()
         org = body.organiser
+        open_until = db.iso(db.utc_now() + timedelta(hours=lim["open_hours"])) if body.open_ngn else ""
         gb_id = insert(conn, "group_buys", {
             "code": code, "animal_id": animal["id"], "animal_name": animal["name"], "shares": body.shares,
-            "total_ngn": animal["price_ngn"], "per_person_ngn": per_person, "organiser_share_ngn": organiser_share,
-            "meat_share_kg": meat_share,
-            "participants": db.dumps([p.model_dump() for p in body.participants]), "status": "Pending",
+            "total_ngn": price, "per_person_ngn": per_person, "organiser_share_ngn": organiser_share,
+            "meat_share_kg": meat_share, "meat_total_kg": meat_total, "split_mode": body.split_mode,
+            "open_ngn": body.open_ngn, "open_until": open_until,
+            "participants": db.dumps(people), "status": "Pending",
             "organiser_name": org.name if org else body.participants[0].name, "organiser_phone": org.phone if org else "",
             "organiser_email": org.email if org else "", "created_at": ts, "updated_at": ts,
         })
@@ -661,6 +714,36 @@ def update_group_buy(group_buy_id: int, body: StatusIn):
     return {"group_buy": result["record"], "metrics": result["metrics"]}
 
 
+@app.post("/api/group-buys/{code}/join", status_code=201)
+def join_group_buy(code: str, body: JoinSplitIn):
+    """Someone with the shared link takes part of a split's open part. They pay right after (demo)."""
+    with db.transaction() as conn:
+        meta = db.get_meta(conn)
+        lim = group_rules(meta)
+        check_handover(meta, "Your details", body.fulfilment, body.address, body.lga)
+        gb = one(conn, "SELECT * FROM group_buys WHERE code = ?", [code.upper()], f"Split {code} not found.")
+        left = rules.open_left_ngn(gb)
+        if not gb["open_ngn"] or left <= 0:
+            raise HTTPException(status_code=409, detail="This split has no open part left to join.")
+        if gb["status"] != "Pending" or (gb["open_until"] and db.now_iso() > gb["open_until"]):
+            raise HTTPException(status_code=409, detail="This split has closed to new people.")
+        people = gb["participants"]
+        problem = rules.join_problem(left, body.amount_ngn, rules.min_share_ngn(gb["total_ngn"], lim["min_pct"]),
+                                     len(people), lim["hi"])
+        if problem:
+            raise HTTPException(status_code=409 if len(people) >= lim["hi"] else 422, detail=problem)
+        ts = db.now_iso()
+        delivery = body.fulfilment == "delivery"
+        people.append({"name": body.name, "fulfilment": body.fulfilment, "address": body.address if delivery else "",
+                       "lga": body.lga if delivery else "", "remark": "", "amount_ngn": body.amount_ngn,
+                       "meat_kg": rules.share_meat_kg(gb["meat_total_kg"], body.amount_ngn, gb["total_ngn"]),
+                       "joined": True, "joined_at": ts, "phone": body.phone})
+        conn.execute("UPDATE group_buys SET participants = ?, shares = ?, updated_at = ? WHERE id = ?",
+                     [db.dumps(people), len(people), ts, gb["id"]])
+        group_buy = one(conn, "SELECT * FROM group_buys WHERE id = ?", [gb["id"]], "Split not found.")
+        return {"group_buy": group_buy, "share": len(people), "metrics": compute_metrics(conn)}
+
+
 @app.post("/api/group-buys/{code}/pay")
 def pay_group_share(code: str, body: SharePaymentIn):
     """Demo payment for one share of a split (no money moves): marks that person as paid."""
@@ -672,7 +755,7 @@ def pay_group_share(code: str, body: SharePaymentIn):
         person = people[body.share - 1]
         if person.get("paid"):
             raise HTTPException(status_code=409, detail=f"{person['name']}'s share is already paid.")
-        amount = gb["organiser_share_ngn"] if body.share == 1 and gb.get("organiser_share_ngn") else gb["per_person_ngn"]
+        amount = rules.share_amount_ngn(gb, body.share)
         ts = db.now_iso()
         ref = f"PAY-{gb['code'][4:]}-{body.share}"
         person.update(paid=True, paid_at=ts, pay_ref=ref, pay_method=body.method, paid_ngn=amount)

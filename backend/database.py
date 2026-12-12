@@ -392,6 +392,12 @@ MIGRATIONS = {
         "organiser_name": "TEXT NOT NULL DEFAULT ''",
         "organiser_phone": "TEXT NOT NULL DEFAULT ''",
         "organiser_email": "TEXT NOT NULL DEFAULT ''",
+        # Custom Share-a-Ram: 'equal' or 'custom' shares, the naira left open for others to join
+        # (and until when), and the dressed weight that each share's meat is a fraction of.
+        "split_mode": "TEXT NOT NULL DEFAULT 'equal'",
+        "open_ngn": "INTEGER NOT NULL DEFAULT 0",
+        "open_until": "TEXT NOT NULL DEFAULT ''",
+        "meat_total_kg": "REAL NOT NULL DEFAULT 0",
     },
 }
 

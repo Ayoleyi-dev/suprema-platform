@@ -225,11 +225,11 @@
             <div class="lg:col-span-7">
               <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · Group-Buy Split Engine</p>
               <h2 class="font-display text-4xl lg:text-5xl font-semibold mt-4 max-w-3xl">Split a premium ram, <em class="text-gold-400 font-medium">fairly and beautifully.</em></h2>
-              <p class="mt-4 text-ivory/75 max-w-2xl">Pick an animal, choose how many households are sharing, and we weigh, cut and neatly package equal shares, delivered to each address across Lagos.</p>
+              <p class="mt-4 text-ivory/75 max-w-2xl">Pick an animal, choose who's sharing and how much each person takes. We weigh, cut and neatly package each share, delivered to each address across Lagos or ready for pickup at Suprema.</p>
             </div>
             <ol class="lg:col-span-5 grid grid-cols-3 gap-3">
               <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">2–10</span><p class="text-sm text-ivory/80 mt-2">households share one vet-certified animal</p></li>
-              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">=kg</span><p class="text-sm text-ivory/80 mt-2">equal shares, weighed on a calibrated scale</p></li>
+              <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400 whitespace-nowrap">₦=kg</span><p class="text-sm text-ivory/80 mt-2">equal or custom shares: your meat matches what you pay</p></li>
               <li class="rounded-2xl border border-[rgba(200,155,60,.3)] bg-[rgba(7,25,15,.35)] p-4"><span class="font-display text-3xl text-gold-400">1 link</span><p class="text-sm text-ivory/80 mt-2">WhatsApp invite with each person's exact cost</p></li>
             </ol>
           </div>
@@ -252,7 +252,14 @@
                     <p class="gb-count" id="gb-count" aria-live="polite"></p>
                   </div>
                   <div id="gb-animals" class="gb-animal-list mt-2 grid sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Animal to split"></div>
-                  <div class="step-head mt-5 pt-5 border-t border-ivory-300"><span class="step-num">2</span><div><p class="font-semibold">How many people are sharing?</p><p class="text-sm text-ink-500">Anywhere from 2 to 10. Each share is an equal, neatly packed portion.</p></div></div>
+                  <div class="step-head mt-5 pt-5 border-t border-ivory-300"><span class="step-num">2</span><div><p class="font-semibold">How many people are sharing?</p><p class="text-sm text-ink-500">Anywhere from 2 to 10. Share it equally, or set each person's part.</p></div></div>
+                  <div class="split-mode mt-4" id="gb-mode">
+                    <div class="seg w-full grid grid-cols-2" role="radiogroup" aria-label="How to split the price">
+                      <button type="button" role="radio" class="justify-center" data-split-mode="equal" aria-checked="true"><i data-lucide="equal"></i>Equal shares</button>
+                      <button type="button" role="radio" class="justify-center" data-split-mode="custom" aria-checked="false"><i data-lucide="sliders-horizontal"></i>Custom shares</button>
+                    </div>
+                    <p class="text-xs text-ink-500 mt-2" id="gb-mode-hint">Everyone pays the same and gets the same amount of meat.</p>
+                  </div>
                   <div class="share-picker mt-4" id="gb-shares">
                     <div class="share-stepper" role="group" aria-label="Number of people sharing">
                       <button type="button" class="qty-btn is-big" data-share-step="-1" aria-label="One person fewer"><i data-lucide="minus"></i></button>
@@ -260,9 +267,14 @@
                       <button type="button" class="qty-btn is-big" data-share-step="1" aria-label="One more person"><i data-lucide="plus"></i></button>
                     </div>
                     <div class="share-chips" id="gb-share-chips" role="radiogroup" aria-label="Quick pick">
-                      <button type="button" role="radio" data-shares="2">2</button><button type="button" role="radio" data-shares="3">3</button><button type="button" role="radio" data-shares="4">4</button><button type="button" role="radio" data-shares="5">5</button><button type="button" role="radio" data-shares="6">6</button><button type="button" role="radio" data-shares="7">7</button><button type="button" role="radio" data-shares="8">8</button><button type="button" role="radio" data-shares="9">9</button><button type="button" role="radio" data-shares="10">10</button>
+                      <button type="button" role="radio" data-shares="1" hidden>1</button><button type="button" role="radio" data-shares="2">2</button><button type="button" role="radio" data-shares="3">3</button><button type="button" role="radio" data-shares="4">4</button><button type="button" role="radio" data-shares="5">5</button><button type="button" role="radio" data-shares="6">6</button><button type="button" role="radio" data-shares="7">7</button><button type="button" role="radio" data-shares="8">8</button><button type="button" role="radio" data-shares="9">9</button><button type="button" role="radio" data-shares="10">10</button>
                     </div>
                   </div>
+                  <label class="account-toggle mt-4" id="gb-open-field" hidden>
+                    <input type="checkbox" name="open_rest" id="gb-open-rest">
+                    <span class="account-box" aria-hidden="true"><i data-lucide="check"></i></span>
+                    <span class="min-w-0"><span class="font-bold text-forest block">Leave the rest open for others to join</span><span class="text-xs text-ink-500 block mt-0.5" id="gb-open-hint">Anyone with your link, even someone you don't know, can take part of what's left. Each part is at least 10%, paid when they join, and stays open for 48 hours.</span></span>
+                  </label>
                 </div>
                 <div class="calc-card" id="gb-calc" aria-live="polite"></div>
                 <div class="card p-6" id="gb-organiser">
@@ -288,7 +300,8 @@
               <div class="lg:col-span-7 space-y-6 gb-step" data-gb-step="2">
                 <div class="gb-summary" id="gb-summary" aria-live="polite"></div>
                 <div class="card p-6">
-                  <div class="step-head"><span class="step-num">4</span><div><p class="font-semibold">Who's sharing?</p><p class="text-sm text-ink-500">One card per share: name, delivery address and an optional remark.</p></div></div>
+                  <div class="step-head"><span class="step-num">4</span><div><p class="font-semibold">Who's sharing?</p><p class="text-sm text-ink-500">One card per person: name, delivery or pickup, and an optional remark.</p></div></div>
+                  <div id="gb-alloc" class="gb-alloc mt-5" aria-live="polite" hidden></div>
                   <div id="gb-participants" class="mt-5 space-y-3"></div>
                   <div class="form-error" hidden></div>
                   <div class="mt-6 flex flex-wrap items-center gap-4 justify-between border-t border-ivory-300 pt-5">

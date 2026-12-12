@@ -17,6 +17,8 @@ Thumbs.db
 *.sqlite3
 *.m4a
 *.zip
+# Client meeting recordings, transcripts and notes stay on this machine
+Recordings and video notes -- no not upload/
 *Transcript*.txt
 *Strategy*.txt
 

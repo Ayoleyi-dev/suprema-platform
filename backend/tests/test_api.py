@@ -213,6 +213,52 @@ class ApiTest(unittest.TestCase):
         bad = people(3); bad[2]["lga"] = "Atlantis"
         self.assertEqual(self.call("POST", "/api/group-buys", {"animal_id": "SUP-063", "shares": 3, "participants": bad})[0], 422)
 
+    def test_group_buy_custom_shares_open_and_join(self):
+        # SUP-052: ₦340,000, 74kg goat at 46% dressing = 34.0kg of meat; 10% minimum = ₦34,000.
+        def body(amounts, open_ngn=0, **extra):
+            parts = [{"name": f"Friend {i}", "address": f"{i} Allen Avenue, Ikeja", "lga": "Ikeja", "amount_ngn": a} for i, a in enumerate(amounts)]
+            return {"animal_id": "SUP-052", "shares": len(parts), "participants": parts, "split_mode": "custom", "open_ngn": open_ngn, **extra}
+        for bad in (body([170000, 20000], 150000), body([170000, 102000]), body([170000, 150000], 20000), body([340000])):
+            self.assertEqual(self.call("POST", "/api/group-buys", bad)[0], 422, bad)
+        self.assertEqual(self.call("POST", "/api/group-buys", {**body([170000, 170000]), "split_mode": "equal", "open_ngn": 34000})[0], 422,
+                         "only custom splits leave part open")
+        no_address = body([170000, 68000], 102000)
+        no_address["participants"][1].update(address="", lga="")
+        self.assertEqual(self.call("POST", "/api/group-buys", no_address)[0], 422, "a delivery needs an address")
+        ok = body([170000, 68000], 102000, organiser={"name": "Bola Ade", "phone": "0803 555 0191"})
+        ok["participants"][0].update(fulfilment="pickup", address="", lga="")
+        status, r = self.call("POST", "/api/group-buys", ok)
+        self.assertEqual(status, 201, r)
+        gb = r["group_buy"]
+        code = gb["code"]
+        self.assertEqual((gb["split_mode"], gb["open_ngn"], gb["meat_total_kg"], gb["organiser_share_ngn"]), ("custom", 102000, 34.0, 170000))
+        self.assertEqual([(p["amount_ngn"], p["meat_kg"], p["fulfilment"]) for p in gb["participants"]],
+                         [(170000, 17.0, "pickup"), (68000, 6.8, "delivery")])
+        self.assertEqual(gb["participants"][0]["address"], "", "pickup keeps no address")
+        opened = datetime.strptime(gb["open_until"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        self.assertAlmostEqual((opened - datetime.now(timezone.utc)).total_seconds() / 3600, 48, delta=0.1)
+
+        stranger = {"name": "Kemi Lawal", "phone": "0809 555 0123", "amount_ngn": 68000, "address": "5 Awolowo Road, Ikoyi", "lga": "Eti-Osa"}
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/join", {**stranger, "amount_ngn": 20000})[0], 422, "below the minimum")
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/join", {**stranger, "amount_ngn": 80000})[0], 422, "leaves a sliver")
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/join", {**stranger, "address": ""})[0], 422)
+        status, r = self.call("POST", f"/api/group-buys/{code}/join", stranger)
+        self.assertEqual((status, r.get("share")), (201, 3), r)
+        kemi = r["group_buy"]["participants"][2]
+        self.assertEqual((kemi["amount_ngn"], kemi["meat_kg"], kemi["joined"], r["group_buy"]["shares"]), (68000, 6.8, True, 3))
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/join", {**stranger, "amount_ngn": 40000})[0], 422, "more than is open")
+        last = {"name": "Tunde Bello", "phone": "0812 555 0155", "amount_ngn": 34000, "fulfilment": "pickup"}
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code.lower()}/join", last)[0], 201)
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/join", last)[0], 409, "the split is full")
+
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/pay", {"share": 3, "method": "card"})[1]["payment"]["amount_ngn"], 68000)
+        self.assertEqual(self.call("POST", f"/api/group-buys/{code}/pay", {"share": 1, "method": "ussd"})[1]["payment"]["amount_ngn"], 170000)
+        gb = next(g for g in self.call("GET", "/api/group-buys")[1]["group_buys"] if g["code"] == code)
+        self.assertEqual(sum(p["amount_ngn"] for p in gb["participants"]), 340000, "the group pays exactly the price")
+        crm = self.call("GET", "/api/crm")[1]["customers"]
+        self.assertEqual(next(c for c in crm if c["name"] == "Kemi Lawal")["total_spend_ngn"], 68000, "joiners reach the CRM")
+        self.assertEqual(next(c for c in crm if c["name"] == "Bola Ade")["total_spend_ngn"], 170000)
+
     # ---------------------------------------------------------- Buy & Raise
     def test_raise_plan(self):
         body = {"starter_id": "RS-BAL", "months": 12, "plan_id": "champion", "customer_name": "Test Raiser", "phone": "0803 555 0144", "email": "t@example.com"}
@@ -343,6 +389,42 @@ class ApiTest(unittest.TestCase):
         for path in ["/", "/index.html", "/app.js", "/lightbox.js", "/seed_data.js", "/assets/img/sup-014.jpg", "/vendor/three-0.149.0.min.js"]:
             with urllib.request.urlopen(self.base + path, timeout=15) as r:
                 self.assertEqual(r.status, 200, path)
+
+
+class ShareRulesTest(unittest.TestCase):
+    """Custom Share-a-Ram rules on their own (public/app.js mirrors them in Rules)."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(BACKEND))
+        import rules
+        cls.rules = rules
+
+    def test_minimum_rounds_up(self):
+        self.assertEqual(self.rules.min_share_ngn(295000, 10), 29500)
+        self.assertEqual(self.rules.min_share_ngn(295005, 10), 29501)
+
+    def test_custom_split(self):
+        problem = self.rules.custom_split_problem
+        self.assertIsNone(problem(450000, [225000, 75000, 75000, 75000], 0, 10, 10))
+        self.assertIsNone(problem(450000, [135000], 315000, 10, 10), "one person can open the rest")
+        self.assertIn("100%", problem(450000, [225000, 75000], 0, 10, 10))
+        self.assertIn("at least 10%", problem(450000, [225000, 44999, 180001], 0, 10, 10))
+        self.assertIn("at most 9", problem(100, [10] * 10, 0, 10, 9))
+
+    def test_join(self):
+        join = self.rules.join_problem
+        self.assertIsNone(join(300000, 100000, 45000, 3, 10))
+        self.assertIsNone(join(300000, 300000, 45000, 3, 10))
+        self.assertIn("leave at least", join(300000, 280000, 45000, 3, 10))
+        self.assertIn("last place", join(300000, 100000, 45000, 9, 10))
+        self.assertIsNone(join(300000, 300000, 45000, 9, 10))
+        self.assertIn("already has", join(300000, 300000, 45000, 10, 10))
+        self.assertIn("full", join(0, 45000, 45000, 3, 10))
+
+    def test_meat_follows_money(self):
+        self.assertEqual(self.rules.share_meat_kg(34.0, 68000, 340000), 6.8)
+        self.assertEqual(self.rules.share_meat_kg(37.4, 75000, 450000), 6.2)
 
 
 if __name__ == "__main__":

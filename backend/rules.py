@@ -76,6 +76,67 @@ def split_shares(total_ngn: int, shares: int) -> tuple[int, int]:
     return per_person, total_ngn - per_person * (shares - 1)
 
 
+def min_share_ngn(total_ngn: int, min_pct: int) -> int:
+    """Custom Share-a-Ram: the smallest share, `min_pct` percent of the price rounded up to the naira."""
+    return -(-total_ngn * min_pct // 100)
+
+
+def share_meat_kg(meat_total_kg: float, amount_ngn: int, total_ngn: int) -> float:
+    """Meat follows money: a share gets the same fraction of the dressed weight as of the price."""
+    return round1(meat_total_kg * amount_ngn / total_ngn)
+
+
+def custom_split_problem(total_ngn: int, amounts: list[int], open_ngn: int, min_pct: int, max_people: int) -> str | None:
+    """Why a custom split cannot be created, or None. Shares are whole naira: the named people's
+    amounts plus the part left open for others to join must add up to the price exactly, and every
+    share, like whatever is left open, is at least the minimum."""
+    floor = min_share_ngn(total_ngn, min_pct)
+    for i, amount in enumerate(amounts):
+        if amount < floor:
+            return f"Person {i + 1}: each share must be at least {min_pct}% of the price."
+    if open_ngn and open_ngn < floor:
+        return f"The part left open must be at least {min_pct}% of the price, or nothing."
+    if sum(amounts) + open_ngn != total_ngn:
+        return "The shares must add up to 100% of the price."
+    if not open_ngn and len(amounts) < 2:
+        return "A split needs at least 2 people, or leave part of it open for others to join."
+    if len(amounts) + (1 if open_ngn else 0) > max_people:
+        return f"A split has at most {max_people} people."
+    return None
+
+
+def open_left_ngn(gb: dict) -> int:
+    """Naira of a split's open part that nobody has taken yet."""
+    return gb.get("open_ngn", 0) - sum(p.get("amount_ngn", 0) for p in gb.get("participants", []) if p.get("joined"))
+
+
+def share_amount_ngn(gb: dict, share: int) -> int:
+    """What person `share` (1-based) pays. Older equal splits stored no amount on the person."""
+    person = gb["participants"][share - 1]
+    if person.get("amount_ngn"):
+        return person["amount_ngn"]
+    return gb["organiser_share_ngn"] if share == 1 and gb.get("organiser_share_ngn") else gb["per_person_ngn"]
+
+
+def join_problem(open_left_ngn: int, amount: int, min_ngn: int, people: int, max_people: int) -> str | None:
+    """Why someone cannot take `amount` of a split's open part, or None. Whatever stays open must be
+    nothing or at least the minimum, and the last free place must take everything left."""
+    if open_left_ngn <= 0:
+        return "This split is already full."
+    if people >= max_people:
+        return f"This split already has {max_people} people."
+    if amount > open_left_ngn:
+        return "That is more than is still open."
+    if amount < min(min_ngn, open_left_ngn):
+        return "That share is below the minimum."
+    rest = open_left_ngn - amount
+    if 0 < rest < min_ngn:
+        return "Take all that is left, or leave at least the minimum for someone else."
+    if rest and people + 1 >= max_people:
+        return "You are the last place in this split, so take all that is left."
+    return None
+
+
 def lga_zone(meta: dict, lga: str) -> dict | None:
     return next((z for z in meta.get("delivery_zones", []) if z.get("lga") == lga), None)
 
@@ -176,6 +237,10 @@ def aggregate_crm(meta: dict, d: dict) -> list[dict]:
         if g.get("organiser_name"):
             touch(g["organiser_name"], g.get("organiser_phone", ""), g.get("organiser_email", ""),
                   g.get("organiser_share_ngn") or g["per_person_ngn"], g["created_at"], "Share-a-Ram")
+        # People who joined an open split from a shared link are customers too.
+        for p in g.get("participants") or []:
+            if p.get("joined") and p.get("phone"):
+                touch(p["name"], p["phone"], "", p.get("amount_ngn", 0), p.get("joined_at") or g["created_at"], "Share-a-Ram")
     for p in d.get("raise_plans", []):
         touch(p["customer_name"], p["phone"], p["email"], p["paid_today_ngn"], p["created_at"], "Buy & Raise",
               raise_sub=p["status"] != "Completed")

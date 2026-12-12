@@ -136,7 +136,11 @@
       (d.orders || []).forEach((o) => {
         if (o.status !== 'Cancelled') touch(o.customer_name, o.customer_phone, '', o.total_ngn, o.created_at, o.order_type === 'hold' ? 'Reserve & Hold' : o.item_type === 'agro' ? 'Agro-Store' : 'Livestock order');
       });
-      (d.group_buys || []).forEach((g) => { if (g.organiser_name) touch(g.organiser_name, g.organiser_phone, g.organiser_email, g.organiser_share_ngn || g.per_person_ngn, g.created_at, 'Share-a-Ram'); });
+      (d.group_buys || []).forEach((g) => {
+        if (g.organiser_name) touch(g.organiser_name, g.organiser_phone, g.organiser_email, g.organiser_share_ngn || g.per_person_ngn, g.created_at, 'Share-a-Ram');
+        // People who joined an open split from a shared link are customers too.
+        (g.participants || []).forEach((p) => { if (p.joined && p.phone) touch(p.name, p.phone, '', p.amount_ngn || 0, p.joined_at || g.created_at, 'Share-a-Ram'); });
+      });
       (d.raise_plans || []).forEach((p) => touch(p.customer_name, p.phone, p.email, p.paid_today_ngn, p.created_at, 'Buy & Raise', { raiseSub: p.status !== 'Completed' }));
       (d.sport_bookings || []).forEach((b) => touch(b.name, b.phone, '', b.amount_ngn, b.created_at, 'Sports & Arena'));
       (d.hospitality || []).forEach((h) => touch(h.contact_name, h.phone, h.email, h.est_total_ngn, h.created_at, 'Arena hospitality'));
@@ -157,6 +161,36 @@
     }),
     /* Everyone pays the price rounded down; the organiser's share absorbs the remainder. */
     splitShares: (total, shares) => { const per = Math.floor(total / shares); return { per, organiser: total - per * (shares - 1) }; },
+    /* Custom Share-a-Ram (backend/rules.py has the same rules and messages). Shares are whole naira. */
+    groupRules: (m) => { const g = m.group_buy || {}; return { lo: g.min_shares ?? 2, hi: g.max_shares ?? 10, minPct: g.min_share_pct ?? 10, openHours: g.open_hours ?? 48 }; },
+    minShareNgn: (total, pct) => Math.ceil(total * pct / 100),
+    shareMeatKg: (meatTotal, amount, total) => round1(meatTotal * amount / total),
+    customSplitProblem(total, amounts, open, minPct, maxPeople) {
+      const floor = Rules.minShareNgn(total, minPct);
+      const low = amounts.findIndex((a) => !(a >= floor));
+      if (low >= 0) return `Person ${low + 1}: each share must be at least ${minPct}% of the price.`;
+      if (open && open < floor) return `The part left open must be at least ${minPct}% of the price, or nothing.`;
+      if (amounts.reduce((s, a) => s + a, 0) + open !== total) return 'The shares must add up to 100% of the price.';
+      if (!open && amounts.length < 2) return 'A split needs at least 2 people, or leave part of it open for others to join.';
+      if (amounts.length + (open ? 1 : 0) > maxPeople) return `A split has at most ${maxPeople} people.`;
+      return null;
+    },
+    openLeftNgn: (gb) => (gb.open_ngn || 0) - (gb.participants || []).filter((p) => p.joined).reduce((s, p) => s + (p.amount_ngn || 0), 0),
+    shareAmountNgn(gb, share) {
+      const person = gb.participants[share - 1];
+      if (person && person.amount_ngn) return person.amount_ngn;
+      return share === 1 && gb.organiser_share_ngn ? gb.organiser_share_ngn : gb.per_person_ngn;
+    },
+    joinProblem(left, amount, minNgn, people, maxPeople) {
+      if (left <= 0) return 'This split is already full.';
+      if (people >= maxPeople) return `This split already has ${maxPeople} people.`;
+      if (amount > left) return 'That is more than is still open.';
+      if (amount < Math.min(minNgn, left)) return 'That share is below the minimum.';
+      const rest = left - amount;
+      if (rest > 0 && rest < minNgn) return 'Take all that is left, or leave at least the minimum for someone else.';
+      if (rest && people + 1 >= maxPeople) return 'You are the last place in this split, so take all that is left.';
+      return null;
+    },
     campaignRecipients(rows, audience, channel) {
       let list = rows;
       if (audience === 'vip_gold') list = list.filter((c) => c.tier === 'vip_gold');
@@ -181,7 +215,7 @@
     agroTier: 'retail',
     calc: { productId: 'AGR-001', qty: 12 },
     feedFilter: 'all',
-    groupBuy: { animalId: null, shares: 4, step: 1 },
+    groupBuy: { animalId: null, shares: 4, step: 1, mode: 'equal', open: false, rows: [] },
     sportsTab: 'booking',
     sports: { eventId: null, classId: 'light', mode: 'entry', seats: 2, tier: 'standard' },
     role: localStorage.getItem('suprema.role') || 'owner',
@@ -429,16 +463,24 @@
     },
     createGroupBuy(p) {
       const d = this.db;
-      const gbRule = d.meta.group_buy || { min_shares: 2, max_shares: 10 };
-      if (!Number.isInteger(p.shares) || p.shares < gbRule.min_shares || p.shares > gbRule.max_shares) throw new AppError(`Please check: Shares should be between ${gbRule.min_shares} and ${gbRule.max_shares}`, 422);
+      const lim = Rules.groupRules(d.meta);
+      // The same request shapes the API accepts (GroupBuyIn / ParticipantIn in backend/main.py).
+      if (![undefined, 'equal', 'custom'].includes(p.split_mode)) throw new AppError('Please check: split_mode must be equal or custom', 422);
+      if (p.open_ngn !== undefined && !(Number.isSafeInteger(p.open_ngn) && p.open_ngn >= 0)) throw new AppError('Please check: open_ngn must be a whole number of naira', 422);
+      (p.participants || []).forEach((x, i) => {
+        if (![undefined, 'delivery', 'pickup'].includes(x.fulfilment)) throw new AppError(`Please check: participant ${i + 1} fulfilment must be delivery or pickup`, 422);
+        if (x.amount_ngn != null && !(Number.isSafeInteger(x.amount_ngn) && x.amount_ngn >= 1)) throw new AppError(`Please check: participant ${i + 1} amount_ngn must be a whole number of naira`, 422);
+      });
+      const custom = p.split_mode === 'custom';
+      const open = custom ? (p.open_ngn || 0) : 0;
+      if (!Number.isInteger(p.shares) || p.shares < 1 || p.shares > lim.hi) throw new AppError(`Please check: Shares should be between ${lim.lo} and ${lim.hi}`, 422);
       if (!Array.isArray(p.participants) || p.participants.length !== p.shares) throw new AppError(`Please add exactly ${p.shares} participants.`, 422);
+      if (!custom && p.shares < lim.lo) throw new AppError(`Please check: Shares should be between ${lim.lo} and ${lim.hi}`, 422);
+      if (!custom && Number(p.open_ngn)) throw new AppError('Only a custom split can leave part of the animal open.', 422);
       p.participants.forEach((x, i) => {
         if ((x.name || '').trim().length < 2) throw new AppError(`Participant ${i + 1}: please enter a name.`, 422);
-        if ((x.address || '').trim().length < 3) throw new AppError(`Participant ${i + 1}: please enter a Lagos address.`, 422);
       });
-      p.participants.forEach((x, i) => {
-        if (x.lga && !d.meta.delivery_zones.some((z) => z.lga === x.lga)) throw new AppError(`Participant ${i + 1}: choose a Lagos LGA from the list.`, 422);
-      });
+      p.participants.forEach((x, i) => checkHandover(d.meta, `Participant ${i + 1}`, x.fulfilment, x.address, x.lga));
       const org = p.organiser || null;
       if (org) {
         validatePerson(org.name, org.phone);
@@ -448,14 +490,33 @@
       if (!animal) throw new AppError(`Animal ${p.animal_id} not found.`, 404);
       if (animal.status !== 'Available') throw new AppError(`${animal.id} ${animal.name} is no longer available for a split.`, 409);
       const dressing = d.meta.dressing_pct[animal.category] ?? 0.48;
+      const price = animal.price_ngn;
+      const meatTotal = round1(animal.weight_kg * dressing);
+      let amounts; let meats; let per; let organiserShare; let meatShare;
+      if (custom) {
+        amounts = p.participants.map((x) => Number(x.amount_ngn) || 0);
+        const problem = Rules.customSplitProblem(price, amounts, open, lim.minPct, lim.hi);
+        if (problem) throw new AppError(problem, 422);
+        [per, organiserShare, meatShare] = [0, amounts[0], 0];
+        meats = amounts.map((a) => Rules.shareMeatKg(meatTotal, a, price));
+      } else {
+        const split = Rules.splitShares(price, p.shares);
+        [per, organiserShare, meatShare] = [split.per, split.organiser, round1(animal.weight_kg * dressing / p.shares)];
+        amounts = p.participants.map((_, i) => (i === 0 ? organiserShare : per));
+        meats = amounts.map(() => meatShare);
+      }
       let code;
       do { code = 'SUP-' + Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''); }
       while (d.group_buys.some((g) => g.code === code));
       const gb = this.stamp('group_buys', {
-        code, animal_id: animal.id, animal_name: animal.name, shares: p.shares, total_ngn: animal.price_ngn,
-        per_person_ngn: Rules.splitShares(animal.price_ngn, p.shares).per, organiser_share_ngn: Rules.splitShares(animal.price_ngn, p.shares).organiser,
-        meat_share_kg: round1(animal.weight_kg * dressing / p.shares),
-        participants: p.participants.map((x) => ({ name: x.name.trim(), address: x.address.trim(), lga: (x.lga || '').trim(), remark: (x.remark ?? x.gift_note ?? '').trim() })),
+        code, animal_id: animal.id, animal_name: animal.name, shares: p.shares, total_ngn: price,
+        per_person_ngn: per, organiser_share_ngn: organiserShare, meat_share_kg: meatShare, meat_total_kg: meatTotal,
+        split_mode: custom ? 'custom' : 'equal', open_ngn: open, open_until: open ? isoAt(Date.now() + lim.openHours * 3600000) : '',
+        participants: p.participants.map((x, i) => {
+          const delivery = (x.fulfilment || 'delivery') === 'delivery';
+          return { name: x.name.trim(), fulfilment: delivery ? 'delivery' : 'pickup', address: delivery ? (x.address || '').trim() : '', lga: delivery ? (x.lga || '').trim() : '',
+            remark: (x.remark ?? x.gift_note ?? '').trim(), amount_ngn: amounts[i], meat_kg: meats[i] };
+        }),
         status: 'Pending', organiser_name: org ? org.name.trim() : p.participants[0].name.trim(), organiser_phone: org ? org.phone.trim() : '',
         organiser_email: org ? (org.email || '').trim() : '',
       });
@@ -470,6 +531,23 @@
       Object.assign(gb.participants[share - 1], pay.fields);
       gb.updated_at = pay.fields.paid_at;
       return this.commit({ group_buy: gb, payment: pay.payment });
+    },
+    joinGroupBuy(code, p) {
+      const gb = this.db.group_buys.find((g) => g.code.toLowerCase() === String(code).toLowerCase());
+      if (!gb) throw new AppError(`Split ${code} not found.`, 404);
+      const person = joinedPerson(this.db.meta, gb, p);
+      gb.participants.push(person);
+      gb.shares = gb.participants.length;
+      gb.updated_at = person.joined_at;
+      return this.commit({ group_buy: gb, share: gb.shares });
+    },
+    // Joining a split from a shared link this browser never stored: the place is kept on this phone.
+    joinLinkSplit(split, p) {
+      const person = joinedPerson(this.db.meta, split, p);
+      const book = (this.db.link_joins ||= {});
+      (book[split.code] ||= []).push(person);
+      this.save();
+      return clone({ share: split.participants.length + 1 });
     },
     // A split opened from a shared link that this browser never stored: payments are kept on this phone.
     payLinkShare(split, share, method) {
@@ -728,6 +806,29 @@
     },
   };
 
+  function checkHandover(m, who, fulfilment, address, lga) {
+    if ((fulfilment || 'delivery') === 'delivery' && String(address || '').trim().length < 3) throw new AppError(`${who}: please enter a Lagos address, or choose pickup.`, 422);
+    if (lga && !m.delivery_zones.some((z) => z.lga === lga)) throw new AppError(`${who}: choose a Lagos LGA from the list.`, 422);
+  }
+
+  /* One more person taking part of a split's open part (the API's join route has the same checks). */
+  function joinedPerson(m, gb, p) {
+    const lim = Rules.groupRules(m);
+    validatePerson(p.name, p.phone);
+    if (![undefined, 'delivery', 'pickup'].includes(p.fulfilment)) throw new AppError('Please check: fulfilment must be delivery or pickup', 422);
+    checkHandover(m, 'Your details', p.fulfilment, p.address, p.lga);
+    const left = Rules.openLeftNgn(gb);
+    if (!gb.open_ngn || left <= 0) throw new AppError('This split has no open part left to join.', 409);
+    if ((gb.status && gb.status !== 'Pending') || (gb.open_until && isoNow() > gb.open_until)) throw new AppError('This split has closed to new people.', 409);
+    const amount = Number(p.amount_ngn);
+    if (!Number.isSafeInteger(amount) || amount < 1) throw new AppError('Please check: amount_ngn must be a whole number of naira', 422);
+    const problem = Rules.joinProblem(left, amount, Rules.minShareNgn(gb.total_ngn, lim.minPct), gb.participants.length, lim.hi);
+    if (problem) throw new AppError(problem, gb.participants.length >= lim.hi ? 409 : 422);
+    const delivery = (p.fulfilment || 'delivery') === 'delivery';
+    return { name: p.name.trim(), fulfilment: delivery ? 'delivery' : 'pickup', address: delivery ? p.address.trim() : '', lga: delivery ? (p.lga || '').trim() : '', remark: '',
+      amount_ngn: amount, meat_kg: Rules.shareMeatKg(gb.meat_total_kg, amount, gb.total_ngn), joined: true, joined_at: isoNow(), phone: p.phone.trim() };
+  }
+
   function validatePerson(name, phone) {
     if ((name || '').trim().length < 2) throw new AppError('Please enter a name (at least 2 characters).', 422);
     const digits = (phone || '').replace(/\D/g, '').length;
@@ -742,7 +843,7 @@
     if (!Number.isInteger(share) || share < 1 || share > gb.participants.length) throw new AppError(`This split has ${gb.participants.length} shares.`, 422);
     if (!['card', 'transfer', 'ussd'].includes(method)) throw new AppError('Choose a payment method.', 422);
     if (person.paid) throw new AppError(`${person.name}'s share is already paid.`, 409);
-    const amount = share === 1 && gb.organiser_share_ngn ? gb.organiser_share_ngn : gb.per_person_ngn;
+    const amount = Rules.shareAmountNgn(gb, share);
     const ts = isoNow();
     const ref = `PAY-${gb.code.slice(4)}-${share}`;
     return { fields: { paid: true, paid_at: ts, pay_ref: ref, pay_method: method, paid_ngn: amount }, payment: { ref, share, amount_ngn: amount, method, name: person.name, paid_at: ts } };
@@ -854,6 +955,7 @@
     setStatus: (kind, id, status) => Data.run('PATCH', `/api/${API_PATHS[kind]}/${id}`, { status }, () => LocalStore.setStatus(kind, id, status)),
     createGroupBuy: (p) => Data.run('POST', '/api/group-buys', p, () => LocalStore.createGroupBuy(p)),
     payGroupShare: (code, share, method) => Data.run('POST', `/api/group-buys/${encodeURIComponent(code)}/pay`, { share, method }, () => LocalStore.payGroupShare(code, share, method)),
+    joinGroupBuy: (code, p) => Data.run('POST', `/api/group-buys/${encodeURIComponent(code)}/join`, p, () => LocalStore.joinGroupBuy(code, p)),
     createAiBooking: (p) => Data.run('POST', '/api/ai-bookings', p, () => LocalStore.createAiBooking(p)),
     createWholesale: (p) => Data.run('POST', '/api/wholesale', p, () => LocalStore.createWholesale(p)),
     advanceMaternity: (id) => Data.run('PATCH', `/api/maternity/${encodeURIComponent(id)}`, { action: 'advance' }, () => LocalStore.advanceMaternity(id)),
@@ -1920,21 +2022,176 @@
     icons($('#gb-animals'));
   }
 
-  const shareLimits = () => meta().group_buy || { min_shares: 2, max_shares: 10 };
+  /* A split is 2–10 people; with custom shares and the rest left open, the organiser can start alone. */
+  const shareLimits = () => {
+    const lim = Rules.groupRules(meta());
+    return { min_shares: gbOpen() ? 1 : lim.lo, max_shares: lim.hi };
+  };
   function syncShareControls() {
     const { min_shares: lo, max_shares: hi } = shareLimits();
     const n = state.groupBuy.shares;
+    const custom = gbCustom();
     $('#gb-share-count').textContent = n;
-    $$('#gb-share-chips [data-shares]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.shares) === n)));
+    $('#gb-share-count').nextElementSibling.textContent = n === 1 ? 'person so far' : (gbOpen() ? 'people so far' : 'people sharing');
+    $$('#gb-share-chips [data-shares]').forEach((b) => { b.setAttribute('aria-checked', String(Number(b.dataset.shares) === n)); if (b.dataset.shares === '1') b.hidden = lo > 1; });
+    $('#gb-share-chips').classList.toggle('has-one', lo === 1);
     $('[data-share-step="-1"]').disabled = n <= lo;
     $('[data-share-step="1"]').disabled = n >= hi;
+    $$('[data-split-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.splitMode === state.groupBuy.mode)));
+    const minPct = Rules.groupRules(meta()).minPct;
+    $('#gb-mode-hint').textContent = custom
+      ? `Set each person's part in % or ₦ (at least ${minPct}% each). Their meat matches what they pay.`
+      : 'Everyone pays the same and gets the same amount of meat.';
+    $('#gb-open-field').hidden = !custom;
+    $('#gb-open-rest').checked = gbOpen();
   }
   function setShares(n) {
     const { min_shares: lo, max_shares: hi } = shareLimits();
     const next = Math.min(hi, Math.max(lo, n));
     if (next === state.groupBuy.shares) return;
     state.groupBuy.shares = next;
-    syncShareControls(); renderGroupCalc(); renderParticipants();
+    gbRows().length = Math.min(gbRows().length, next);
+    syncShareControls(); renderParticipants(); renderGroupCalc();
+  }
+
+  /* ---- Custom shares. Each person's part is typed in % (kept in hundredths) or in naira; the
+     amount sent to the API is always whole naira, so "split the rest equally" can be exact. */
+  const gbCustom = () => state.groupBuy.mode === 'custom';
+  const gbOpen = () => gbCustom() && !!state.groupBuy.open;
+  const gbRows = () => (state.groupBuy.rows ||= []);
+  const pctText = (bp) => (bp / 100).toFixed(2).replace(/\.?0+$/, '');
+  const bpOf = (amount, total) => (total ? Math.round(amount / total * 10000) : 0);
+  const rowAmount = (r, price) => (!r ? 0 : r.unit === 'pct' ? Math.round(price * r.bp / 10000) : r.ngn || 0);
+  function gbAmounts(price) {
+    const n = state.groupBuy.shares;
+    const amounts = Array.from({ length: n }, (_, i) => rowAmount(gbRows()[i], price));
+    const sum = amounts.reduce((s, a) => s + a, 0);
+    // Percentages that add up to 100% can miss the price by a naira or two: the last share typed in %
+    // takes it. Naira someone typed are never changed.
+    const lastPct = gbRows().slice(0, n).map((r) => r?.unit).lastIndexOf('pct');
+    if (!gbOpen() && lastPct >= 0 && sum !== price && Math.abs(price - sum) <= n && amounts.every((a) => a > 0)) amounts[lastPct] += price - sum;
+    return amounts;
+  }
+  function setSplitMode(mode) {
+    if (mode === state.groupBuy.mode) return;
+    state.groupBuy.mode = mode;
+    if (mode === 'equal') { state.groupBuy.open = false; if (state.groupBuy.shares < 2) state.groupBuy.shares = 2; }
+    const a = findAnimal(state.groupBuy.animalId);
+    // Custom starts from the equal split, so the meter begins at 100% and people adjust from there.
+    if (mode === 'custom' && a && !gbRows().some(Boolean)) {
+      const split = Rules.splitShares(a.price_ngn, state.groupBuy.shares);
+      state.groupBuy.rows = Array.from({ length: state.groupBuy.shares }, (_, i) => ({ unit: 'ngn', ngn: i === 0 ? split.organiser : split.per }));
+    }
+    syncShareControls(); renderParticipants(); renderGroupCalc();
+  }
+  function setOpenRest(on) {
+    state.groupBuy.open = on;
+    const alone = !on && state.groupBuy.shares < 2;
+    if (alone) state.groupBuy.shares = 2;
+    syncShareControls();
+    if (alone) renderParticipants();
+    renderGroupCalc(null);
+  }
+  // A new animal keeps everyone's percentage: naira typed for the old price become percentages.
+  function keepSharesFor(newId) {
+    const old = findAnimal(state.groupBuy.animalId);
+    if (old && newId !== old.id) state.groupBuy.rows = gbRows().map((r) => (r && r.unit === 'ngn' ? { unit: 'pct', bp: bpOf(r.ngn, old.price_ngn) } : r));
+  }
+  // "I pay 50%, the others split the rest": blank shares share what's left; with none blank, everyone after the organiser does.
+  function splitRestTargets(n) {
+    const blank = n.amounts.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
+    if (blank.length || gbOpen()) return blank;
+    return n.amounts.map((_, i) => i).slice(1);
+  }
+  function splitRestEqually() {
+    const n = groupNumbers();
+    if (!n?.custom) return;
+    const targets = splitRestTargets(n);
+    const rest = n.a.price_ngn - n.amounts.reduce((s, x, i) => s + (targets.includes(i) ? 0 : x), 0);
+    if (!targets.length || rest <= 0) { toast('Nothing left to share out. Lower someone\'s share first.', 'error', 'circle-alert'); return; }
+    const per = Math.floor(rest / targets.length);
+    targets.forEach((i, k) => { gbRows()[i] = { unit: 'ngn', ngn: k === targets.length - 1 ? rest - per * (targets.length - 1) : per }; });
+    renderGroupCalc(null);
+  }
+  function onShareInput(t) {
+    const n = groupNumbers();
+    if (!n) return;
+    const i = Number(t.closest('.p-row').dataset.row);
+    if (t.matches('[data-share-pct]')) {
+      const p = parseFloat(t.value.replace(',', '.'));
+      gbRows()[i] = Number.isFinite(p) && p > 0 ? { unit: 'pct', bp: Math.round(Math.min(p, 100) * 100) } : null;
+    } else {
+      const v = Number(t.value.replace(/\D/g, ''));
+      gbRows()[i] = v > 0 ? { unit: 'ngn', ngn: Math.min(v, n.a.price_ngn) } : null;
+    }
+    renderGroupCalc(t);
+  }
+  /* Each row's other field and meat line follow what was typed; the field being typed in is left alone. */
+  function syncShareFields(skip) {
+    const n = groupNumbers();
+    if (!n?.custom) return;
+    const price = n.a.price_ngn;
+    $$('#gb-participants .p-row').forEach((row, i) => {
+      const pct = $('[data-share-pct]', row);
+      if (!pct) return;
+      const r = gbRows()[i];
+      const amt = n.amounts[i] || 0;
+      if (pct !== skip) pct.value = r ? (r.unit === 'pct' ? pctText(r.bp) : pctText(bpOf(amt, price))) : '';
+      const ngn = $('[data-share-ngn]', row);
+      if (ngn !== skip) ngn.value = r ? NUM.NGN.format(amt) : '';
+      const low = amt > 0 && amt < n.minNgn;
+      row.classList.toggle('is-low', low);
+      $('[data-share-meat]', row).textContent = low ? `At least ${n.lim.minPct}% (${fmt(n.minNgn)})`
+        : amt ? `≈ ${Rules.shareMeatKg(n.meatTotal, amt, price).toFixed(1)} kg of meat` : `Set a share: at least ${n.lim.minPct}%`;
+    });
+  }
+  function shareFieldHtml(i) {
+    const placeholder = NUM.NGN.format(Math.round((findAnimal(state.groupBuy.animalId)?.price_ngn || 0) / 4));
+    return `<div class="p-field p-share"><span class="p-label">Their share</span>
+      <div class="share-pair">
+        <label class="share-box"><input class="input" data-share-pct inputmode="decimal" autocomplete="off" placeholder="25" aria-label="Person ${i + 1} share in percent"><span>%</span></label>
+        <span class="share-eq" aria-hidden="true">=</span>
+        <label class="share-box is-ngn"><span>₦</span><input class="input" data-share-ngn inputmode="numeric" autocomplete="off" placeholder="${placeholder}" aria-label="Person ${i + 1} share in naira"></label>
+      </div>
+      <span class="share-meat" data-share-meat></span></div>`;
+  }
+
+  /* "70% of 100% taken": one bar, a segment per person, the rest open or still to share out. */
+  const ALLOC_COLORS = ['#1E7A4C', '#C89B3C', '#5E8C6A', '#946F22', '#2F6B4F', '#D9B867', '#3E9C6A', '#B8862F', '#7FB08F', '#E4CB93']; // read on white and on the dark card
+  function allocStatus(n) {
+    const price = n.a.price_ngn;
+    const blank = n.amounts.findIndex((x) => !x);
+    const low = n.amounts.findIndex((x) => x > 0 && x < n.minNgn);
+    if (n.set > price) return [false, `That's ${pctText(bpOf(n.set - price, price))}% too much. Lower someone's share.`];
+    if (blank >= 0) return [false, `Set a share for person ${blank + 1}, or tap "Split the rest equally".`];
+    if (low >= 0) return [false, `Person ${low + 1} needs at least ${n.lim.minPct}% (${fmt(n.minNgn)}).`];
+    if (n.left > 0 && !gbOpen()) return [false, `${pctText(bpOf(n.left, price))}% is still to share out. Split it, or leave it open for others.`];
+    if (gbOpen() && n.left <= 0) return [false, 'Nothing is left open yet. Lower a share to leave room for others.'];
+    if (gbOpen() && n.left < n.minNgn) return [false, `Leave at least ${n.lim.minPct}% open, or share it out.`];
+    if (n.problem) return [false, n.problem];
+    return [true, gbOpen() ? `${pctText(bpOf(n.left, price))}% open for others to join, from ${fmt(n.minNgn)} each.` : 'The shares add up to 100%.'];
+  }
+  function allocBar(n, dark = false) {
+    const price = n.a.price_ngn;
+    const segs = n.amounts.map((amt, i) => (amt > 0 ? `<span style="width:${Math.min(amt, price) / price * 100}%;background:${ALLOC_COLORS[i % ALLOC_COLORS.length]}" title="Person ${i + 1}: ${pctText(bpOf(amt, price))}%"></span>` : '')).join('');
+    const rest = n.left > 0 ? `<span class="${gbOpen() ? 'is-open' : 'is-empty'}" style="width:${n.left / price * 100}%"></span>` : '';
+    return `<div class="alloc-bar${dark ? ' is-dark' : ''}${n.set > price ? ' is-over' : ''}">${segs}${rest}</div>`;
+  }
+  function renderAlloc() {
+    const box = $('#gb-alloc');
+    const n = groupNumbers();
+    box.hidden = !n?.custom;
+    if (box.hidden) return;
+    const price = n.a.price_ngn;
+    const [ok, status] = allocStatus(n);
+    const canSplit = splitRestTargets(n).length > 0 && price - n.amounts.reduce((s, x, i) => s + (splitRestTargets(n).includes(i) ? 0 : x), 0) > 0;
+    box.innerHTML = `<div class="alloc-top">
+        <p class="alloc-line"><b>${pctText(bpOf(Math.min(n.set, price), price))}%</b> of 100% taken${n.left > 0 ? `<span> · ${pctText(bpOf(n.left, price))}% ${gbOpen() ? 'open for others' : 'left'} (${money(n.left)})</span>` : ''}</p>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="gb-split-rest"${canSplit ? '' : ' disabled'}><i data-lucide="equal"></i>Split the rest equally</button>
+      </div>
+      ${allocBar(n)}
+      <p class="alloc-status ${ok ? 'is-ok' : 'is-warn'}"><i data-lucide="${ok ? 'circle-check' : 'circle-alert'}"></i><span>${esc(status)}</span></p>`;
+    icons(box);
   }
 
   /* Phones get a guided 2-step wizard; wider screens show both steps side by side. */
@@ -1967,8 +2224,10 @@
       <div class="min-w-0 flex-1">
         <p class="gb-sum-tag">${esc(n.a.id)} · Your split</p>
         <p class="gb-sum-name">${esc(n.a.name)} <span>· ${n.a.weight_kg}kg</span></p>
-        <p class="gb-sum-price">${money(n.per, 'font-bold text-forest')} <span>/ person × ${n.shares} shares</span></p>
-        <p class="gb-sum-meta">Total ${money(n.a.price_ngn, 'font-semibold text-forest')}${n.organiser !== n.per ? ` · organiser pays ${money(n.organiser, 'font-semibold text-forest')}` : ''} · ≈ ${n.meat.toFixed(1)} kg meat per share</p>
+        ${n.custom ? `<p class="gb-sum-price">${money(n.a.price_ngn, 'font-bold text-forest')} <span>· custom shares</span></p>
+        <p class="gb-sum-meta">${pctText(bpOf(Math.min(n.set, n.a.price_ngn), n.a.price_ngn))}% taken${n.left > 0 ? ` · ${pctText(bpOf(n.left, n.a.price_ngn))}% ${gbOpen() ? 'open for others' : 'left'}` : ''} · ≈ ${(n.meatTotal / 10).toFixed(1)} kg meat per 10%</p>`
+    : `<p class="gb-sum-price">${money(n.per, 'font-bold text-forest')} <span>/ person × ${n.shares} shares</span></p>
+        <p class="gb-sum-meta">Total ${money(n.a.price_ngn, 'font-semibold text-forest')}${n.organiser !== n.per ? ` · organiser pays ${money(n.organiser, 'font-semibold text-forest')}` : ''} · ≈ ${n.meat.toFixed(1)} kg meat per share</p>`}
       </div>
       <button type="button" class="btn btn-ghost btn-sm shrink-0 !px-3 self-start gb-edit" data-action="gb-back" aria-label="Change animal or shares" title="Change animal or shares"><i data-lucide="pencil"></i></button>`;
     icons(box);
@@ -1989,14 +2248,43 @@
     const shares = state.groupBuy.shares;
     const dressing = meta().dressing_pct[a.category] ?? 0.48;
     const split = Rules.splitShares(a.price_ngn, shares);
-    return { a, shares, dressing, per: split.per, organiser: split.organiser, meat: round1(a.weight_kg * dressing / shares) };
+    const base = { a, shares, dressing, per: split.per, organiser: split.organiser, meat: round1(a.weight_kg * dressing / shares), meatTotal: round1(a.weight_kg * dressing), custom: gbCustom() };
+    if (!base.custom) return base;
+    const lim = Rules.groupRules(meta());
+    const price = a.price_ngn;
+    const amounts = gbAmounts(price);
+    const set = amounts.reduce((s, x) => s + x, 0);
+    const left = price - set;
+    const open = gbOpen() ? Math.max(0, left) : 0;
+    return { ...base, lim, amounts, set, left, open, minNgn: Rules.minShareNgn(price, lim.minPct), problem: Rules.customSplitProblem(price, amounts, open, lim.minPct, lim.hi) };
   }
 
-  function renderGroupCalc() {
+  /* Custom shares in the dark calculation card: what's set, what's left or open, and meat per 10%. */
+  function customCalcHtml(n) {
+    const price = n.a.price_ngn;
+    return `
+      <div class="mt-4">
+        <div class="calc-row"><span class="text-ivory/70">Total price</span>${money(price, 'font-bold text-lg')}</div>
+        <div class="calc-row"><span class="text-ivory/70">Shares set</span><span class="text-right">${money(Math.min(n.set, price), 'calc-big')}<br><span class="text-xs text-ivory/50">${pctText(bpOf(Math.min(n.set, price), price))}% across ${n.shares} ${n.shares === 1 ? 'person' : 'people'}</span></span></div>
+        ${n.left > 0 ? `<div class="calc-row"><span class="text-ivory/70">${gbOpen() ? 'Open for others to join' : 'Still to share out'}</span><span class="text-right font-bold">${money(n.left)}<br><span class="text-xs text-ivory/50 font-normal">${pctText(bpOf(n.left, price))}% · from ${fmt(n.minNgn)} a person</span></span></div>` : ''}
+        <div class="calc-row"><span class="text-ivory/70">Meat follows money</span><span class="font-display text-3xl text-ivory">${(n.meatTotal / 10).toFixed(1)}<span class="text-base text-ivory/60"> kg per 10%</span></span></div>
+      </div>
+      ${allocBar(n, true)}
+      <p class="text-xs text-ivory/60 mt-4 leading-relaxed">From a ${Math.round(n.dressing * 100)}% dressing yield on ${n.a.weight_kg}kg verified live weight (≈ ${n.meatTotal.toFixed(1)} kg of meat in all). Each share is weighed to its part on a calibrated scale and vacuum-packed.</p>`;
+  }
+
+  function renderGroupCalc(skip = document.activeElement) {
     const n = groupNumbers();
     const el = $('#gb-calc');
     renderGbSummary();
+    syncShareFields(skip);
+    renderAlloc();
     if (!n) { el.innerHTML = '<p class="font-display text-2xl">No animal selected</p><p class="text-ivory/70 mt-2">Choose an available animal to see the split.</p>'; return; }
+    if (n.custom) {
+      el.innerHTML = `<p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Live split calculation · custom shares</p>
+        <p class="font-display text-2xl mt-3">${esc(n.a.name)} <span class="text-ivory/50 text-lg">· ${n.a.id}</span></p>${customCalcHtml(n)}`;
+      return;
+    }
     el.innerHTML = `
       <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Live split calculation</p>
       <p class="font-display text-2xl mt-3">${esc(n.a.name)} <span class="text-ivory/50 text-lg">· ${n.a.id}</span></p>
@@ -2013,14 +2301,24 @@
   function renderParticipants() {
     const wrap = $('#gb-participants');
     const existing = $$('.p-row', wrap).map((row) => formValues(row));
+    const custom = gbCustom();
     wrap.innerHTML = Array.from({ length: state.groupBuy.shares }, (_, i) => {
       const v = existing[i] || {};
-      return `<div class="p-row" style="animation-delay:${i * 30}ms">
+      const pickup = v.fulfilment === 'pickup';
+      return `<div class="p-row${custom ? ' is-custom' : ''}${pickup ? ' is-pickup' : ''}" data-row="${i}" style="animation-delay:${i * 30}ms">
         <div class="p-num"><span class="p-num-n">${i + 1}</span><span class="p-num-label">Person ${i + 1}${i === 0 ? ' · Organiser' : ''}</span></div>
-        <label class="p-field"><span class="p-label">Name</span><input class="input" name="name" required minlength="2" maxlength="80" placeholder="${i === 0 ? 'Your name (organiser)' : 'Name'}" aria-label="Participant ${i + 1} name" value="${esc(v.name)}"></label>
-        <label class="p-field p-address"><span class="p-label">Delivery address</span><input class="input" name="address" data-lga-address required minlength="3" maxlength="200" placeholder="Street address, e.g. 14 Onike Road, Yaba" aria-label="Participant ${i + 1} delivery address" value="${esc(v.address)}"></label>
-        <label class="p-field p-lga"><span class="p-label">Lagos LGA</span><select class="select" name="lga" data-lga-select required aria-label="Participant ${i + 1} Lagos LGA">${lgaOptions(true)}</select><span class="hint lga-hint" data-lga-hint></span></label>
-        <label class="p-field"><span class="p-label">Remark (optional)</span><input class="input" name="remark" maxlength="120" placeholder="Remark (optional)" title="e.g. Happy Birthday, call at the gate" aria-label="Participant ${i + 1} remark (optional)" value="${esc(v.remark)}"></label>
+        <label class="p-field p-name"><span class="p-label">Name</span><input class="input" name="name" required minlength="2" maxlength="80" placeholder="${i === 0 ? 'Your name (organiser)' : 'Name'}" aria-label="Participant ${i + 1} name" value="${esc(v.name)}"></label>
+        <div class="p-field p-handover"><span class="p-label">Delivery or pickup</span>
+          <div class="seg seg-handover" role="radiogroup" aria-label="Participant ${i + 1}: delivery or pickup">
+            <button type="button" role="radio" data-fulfil="delivery" aria-checked="${!pickup}"><i data-lucide="truck"></i>Delivery</button>
+            <button type="button" role="radio" data-fulfil="pickup" aria-checked="${pickup}"><i data-lucide="store"></i>Pickup</button>
+          </div>
+          <input type="hidden" name="fulfilment" value="${pickup ? 'pickup' : 'delivery'}"></div>
+        <label class="p-field p-address"${pickup ? ' hidden' : ''}><span class="p-label">Delivery address</span><input class="input" name="address" data-lga-address required minlength="3" maxlength="200" placeholder="Street address, e.g. 14 Onike Road, Yaba" aria-label="Participant ${i + 1} delivery address" value="${esc(v.address)}"></label>
+        <label class="p-field p-lga"${pickup ? ' hidden' : ''}><span class="p-label">Lagos LGA</span><select class="select" name="lga" data-lga-select required aria-label="Participant ${i + 1} Lagos LGA">${lgaOptions(true)}</select><span class="hint lga-hint" data-lga-hint></span></label>
+        <p class="p-pickup"${pickup ? '' : ' hidden'}><i data-lucide="store"></i><span>Collects at the Suprema front desk. We message them when their share is ready.</span></p>
+        ${custom ? shareFieldHtml(i) : ''}
+        <label class="p-field p-remark"><span class="p-label">Remark (optional)</span><input class="input" name="remark" maxlength="120" placeholder="Remark (optional)" title="e.g. Happy Birthday, call at the gate" aria-label="Participant ${i + 1} remark (optional)" value="${esc(v.remark)}"></label>
       </div>`;
     }).join('') + `<div class="flex justify-end"><button type="button" class="btn btn-ghost btn-sm" data-action="gb-sample"><i data-lucide="wand-sparkles"></i>Fill sample Lagos group</button></div>`;
     // Each person's LGA is picked from their address as they type (delivery is included in the split).
@@ -2032,6 +2330,32 @@
       row.syncLga = lga.sync;
     });
     icons(wrap);
+    syncShareFields(null);
+    renderAlloc();
+  }
+
+  /* Demo shares: with the rest open, the organiser takes the most and leaves about 30% for others;
+     otherwise "I pay 50%, the others split the rest" (equal shares from 7 people up). `equal` starts over evenly. */
+  function sampleShares(equal = false) {
+    const a = findAnimal(state.groupBuy.animalId);
+    if (!a) return;
+    const k = state.groupBuy.shares;
+    if (gbOpen()) state.groupBuy.rows = Array.from({ length: k }, (_, i) => ({ unit: 'pct', bp: i === 0 ? Math.max(1000, 7000 - 1000 * (k - 1)) : 1000 }));
+    else if (!equal && k >= 2 && k <= 6) { state.groupBuy.rows = [{ unit: 'pct', bp: 5000 }]; splitRestEqually(); return; }
+    else { const split = Rules.splitShares(a.price_ngn, k); state.groupBuy.rows = Array.from({ length: k }, (_, i) => ({ unit: 'ngn', ngn: i === 0 ? split.organiser : split.per })); }
+    renderGroupCalc(null);
+  }
+
+  /* Delivery or pickup, per person: pickup needs no address. */
+  function setFulfilment(row, mode) {
+    const pickup = mode === 'pickup';
+    $$('[data-fulfil]', row).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.fulfil === mode)));
+    $('[name="fulfilment"]', row).value = mode;
+    $('.p-address', row).hidden = pickup;
+    $('.p-lga', row).hidden = pickup;
+    $('.p-pickup', row).hidden = !pickup;
+    row.classList.toggle('is-pickup', pickup);
+    $$('.is-invalid', row).forEach((el) => { if (el.closest('[hidden]')) el.classList.remove('is-invalid'); });
   }
 
   /* ------------------------------------------------ shared split page + demo payments
@@ -2041,23 +2365,61 @@
     enc(str) { let bin = ''; new TextEncoder().encode(str).forEach((b) => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
     dec(str) { const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); },
   };
-  const splitPayload = (gb) => b64url.enc(JSON.stringify({
-    v: 1, a: gb.animal_id, s: gb.shares, p: gb.per_person_ngn, o: gb.organiser_share_ngn || gb.per_person_ngn, t: gb.total_ngn, m: gb.meat_share_kg,
-    n: gb.participants.map((x) => String(x.name || '').slice(0, 32)), l: gb.participants.map((x) => x.lga || ''),
-  }));
+  /* Link format v2 carries each person's amount, meat and handover, plus the open part; v1 links (equal
+     splits from before custom shares) still open. A split with an open part goes out to strangers, so
+     its link and page show first names and an initial only. */
+  const TITLE_WORDS = /^(the|mr|mrs|ms|miss|dr|chief|alhaji|alhaja|pastor|engr|prof|mama|baba|aunty|uncle|&|and)\.?$/i;
+  function shortName(name) {
+    const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+    const core = words.filter((w) => !TITLE_WORDS.test(w));
+    const use = core.length ? core : words;
+    return use.length > 1 ? `${use[0]} ${use[use.length - 1][0].toUpperCase()}.` : (use[0] || '');
+  }
+  const isOpenSplit = (gb) => (gb.open_ngn || 0) > 0;
+  const shownName = (gb, name) => (isOpenSplit(gb) ? shortName(name) : name);
+  const meatTotalOf = (gb) => gb.meat_total_kg || round1((Number(gb.meat_share_kg) || 0) * gb.participants.length);
+  const pctOfTotal = (amt, total) => pctText(bpOf(amt, total));
+  const fmtWhen = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: LAGOS_TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+  const shareAmount = (gb, share) => Rules.shareAmountNgn(gb, share);
+
+  const splitPayload = (gb) => {
+    const pub = isOpenSplit(gb);
+    return b64url.enc(JSON.stringify({
+      v: 2, a: gb.animal_id, s: gb.participants.length, t: gb.total_ngn, p: gb.per_person_ngn, o: gb.organiser_share_ngn || gb.per_person_ngn, m: gb.meat_share_kg,
+      mt: gb.meat_total_kg || 0, sm: gb.split_mode === 'custom' ? 'c' : 'e', op: gb.open_ngn || 0, u: gb.open_until || '',
+      n: gb.participants.map((x) => String(pub ? shortName(x.name) : x.name || '').slice(0, 32)), l: gb.participants.map((x) => x.lga || ''),
+      x: gb.participants.map((_, i) => shareAmount(gb, i + 1)), k: gb.participants.map((x) => Number(x.meat_kg ?? gb.meat_share_kg) || 0),
+      f: gb.participants.map((x) => (x.fulfilment === 'pickup' ? 'p' : 'd')), j: gb.participants.map((x) => (x.joined ? 1 : 0)),
+    }));
+  };
   const splitLink = (gb) => siteLink(`split/${gb.code}/${splitPayload(gb)}`);
   function splitFromPayload(code, payload) {
     if (!payload || payload.length > 4096 || !/^SUP-[A-Z0-9]{4}$/i.test(code)) return null;
     try {
       const x = JSON.parse(b64url.dec(payload));
-      if (!x || typeof x !== 'object' || x.v !== 1 || typeof x.a !== 'string' || !x.a || x.a.length > 16) return null;
-      const money = [x.p, x.o, x.t].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 100000000);
-      const meat = Number.isFinite(x.m) && x.m >= 0 && x.m <= 1000;
-      if (!money || !meat || !Number.isInteger(x.s) || x.s < 2 || x.s > 10 || !Array.isArray(x.n) || x.n.length !== x.s) return null;
+      if (!x || typeof x !== 'object' || ![1, 2].includes(x.v) || typeof x.a !== 'string' || !x.a || x.a.length > 16) return null;
+      const okMoney = (n) => Number.isSafeInteger(n) && n >= 0 && n <= 100000000;
+      const okKg = (n) => Number.isFinite(n) && n >= 0 && n <= 1000;
+      if (![x.p, x.o, x.t].every(okMoney) || !(x.t > 0) || !okKg(x.m) || !Number.isInteger(x.s) || x.s < (x.v === 2 ? 1 : 2) || x.s > 10 || !Array.isArray(x.n) || x.n.length !== x.s) return null;
+      const list = (k) => (x.v === 2 && Array.isArray(x[k]) && x[k].length === x.s ? x[k] : null);
+      const amounts = list('x');
+      const meats = list('k');
+      if (x.v === 2) {
+        // A v2 link always carries every amount, and they plus the open part make exactly the price.
+        const open = x.op ?? 0;
+        if (!amounts || !amounts.every((n) => okMoney(n) && n > 0) || !okMoney(open) || amounts.reduce((s, n) => s + n, 0) + open !== x.t) return null;
+        if ((meats && !meats.every(okKg)) || !okKg(x.mt ?? 0) || !['c', 'e', undefined].includes(x.sm)) return null;
+        if (x.u && (typeof x.u !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(x.u) || Number.isNaN(Date.parse(x.u)))) return null;
+      }
       const lgas = Array.isArray(x.l) ? x.l : [];
+      const handover = list('f') || [];
+      const joined = list('j') || [];
       const a = findAnimal(x.a);
       return { code: code.toUpperCase(), animal_id: x.a, animal_name: a ? a.name : x.a, shares: x.s, per_person_ngn: x.p, organiser_share_ngn: x.o, total_ngn: x.t,
-        meat_share_kg: x.m, participants: x.n.map((name, i) => ({ name: String(name).slice(0, 40), lga: String(lgas[i] || '').slice(0, 30) })), fromLink: true };
+        meat_share_kg: x.m, meat_total_kg: x.mt || 0, split_mode: x.sm === 'c' ? 'custom' : 'equal', open_ngn: x.op || 0, open_until: x.u || '', status: 'Pending',
+        participants: x.n.map((name, i) => ({ name: String(name).slice(0, 40), lga: String(lgas[i] || '').slice(0, 30), fulfilment: handover[i] === 'p' ? 'pickup' : 'delivery',
+          ...(amounts ? { amount_ngn: amounts[i] } : {}), ...(meats ? { meat_kg: meats[i] } : {}), ...(joined[i] ? { joined: true } : {}) })),
+        fromLink: true };
     } catch (e) { return null; }
   }
   function currentSplit() {
@@ -2068,55 +2430,314 @@
     const linked = payload ? splitFromPayload(code, payload) : null;
     if (!linked) return null;
     if (!LocalStore.db) LocalStore.load();
+    // People who joined on this phone, then payments made on this phone, on top of what the link carries.
+    const joins = (LocalStore.db.link_joins || {})[linked.code] || [];
+    linked.participants = [...linked.participants, ...joins.map((p) => ({ ...p }))];
+    linked.shares = linked.participants.length;
     const paid = (LocalStore.db.link_payments || {})[linked.code] || {};
     linked.participants = linked.participants.map((x, i) => ({ ...x, ...(paid[i + 1] || {}) }));
     return linked;
   }
-  const shareAmount = (gb, share) => (share === 1 && gb.organiser_share_ngn ? gb.organiser_share_ngn : gb.per_person_ngn);
   const initialsOf = (name) => String(name).replace(/^(mr|mrs|ms|dr|chief|alhaji|pastor|engr)\.?\s+/i, '').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  /* Paid, claimed (waiting to pay) and open always add up to the whole animal. */
+  function splitProgress(gb) {
+    const total = gb.total_ngn;
+    const amounts = gb.participants.map((_, i) => shareAmount(gb, i + 1));
+    const claimed = amounts.reduce((s, a) => s + a, 0);
+    const paid = gb.participants.reduce((s, x, i) => s + (x.paid ? amounts[i] : 0), 0);
+    const open = isOpenSplit(gb) ? Math.max(0, Rules.openLeftNgn(gb)) : 0;
+    const expired = !!(isOpenSplit(gb) && gb.open_until && isoNow() > gb.open_until);
+    return { total, claimed, paid, open, expired, people: gb.participants.length, paidCount: gb.participants.filter((x) => x.paid).length };
+  }
+  function progressHtml(pr) {
+    const w = (amt) => `${(amt / pr.total * 100).toFixed(2)}%`;
+    const waiting = Math.max(0, pr.claimed - pr.paid);
+    const line = pr.open > 0
+      ? `<b>${pctOfTotal(pr.claimed, pr.total)}%</b> of 100% taken · ${pctOfTotal(pr.open, pr.total)}% open (${money(pr.open)} left)`
+      : `<b>100%</b> taken · ${pr.paidCount} of ${pr.people} paid`;
+    return `<div class="split-progress">
+      <div class="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-forest"><span data-split-count>${line}</span><span class="font-semibold">${money(pr.paid)} of ${money(pr.total)} paid</span></div>
+      <div class="split-bar is-stacked mt-2" role="img" aria-label="${pctOfTotal(pr.paid, pr.total)}% paid, ${pctOfTotal(waiting, pr.total)}% waiting to pay, ${pctOfTotal(pr.open, pr.total)}% open">
+        <span class="is-paid" style="width:${w(pr.paid)}"></span><span class="is-claimed" style="width:${w(waiting)}"></span><span class="is-open" style="width:${w(pr.open)}"></span>
+      </div>
+      <div class="split-key"><span><i class="k-paid"></i>Paid ${pctOfTotal(pr.paid, pr.total)}%</span><span><i class="k-claimed"></i>Waiting to pay ${pctOfTotal(waiting, pr.total)}%</span>${pr.open > 0 ? `<span><i class="k-open"></i>Open ${pctOfTotal(pr.open, pr.total)}%</span>` : ''}</div>
+    </div>`;
+  }
+  function openCardHtml(gb, pr) {
+    if (!isOpenSplit(gb) || pr.open <= 0) return '';
+    const lim = Rules.groupRules(meta());
+    const minNgn = Math.min(Rules.minShareNgn(gb.total_ngn, lim.minPct), pr.open);
+    if (pr.expired) {
+      return `<div class="split-open is-closed mt-4"><span class="split-open-icon"><i data-lucide="hourglass"></i></span><div class="min-w-0"><p class="font-bold text-forest">The open part closed ${esc(fmtWhen(gb.open_until))}</p>
+        <p class="text-sm text-ink-500 mt-0.5">${pctOfTotal(pr.open, pr.total)}% wasn't taken. ${esc(firstName(shownName(gb, gb.participants[0]?.name)))} can take it, or Suprema refunds everyone who paid.</p></div></div>`;
+    }
+    if (pr.people >= lim.hi) return '';
+    return `<div class="split-open mt-4"><span class="split-open-icon"><i data-lucide="user-plus"></i></span>
+      <div class="min-w-0 flex-1"><p class="font-bold text-forest">${pctOfTotal(pr.open, pr.total)}% still open · ${money(pr.open)}</p>
+        <p class="text-sm text-ink-500 mt-0.5">Anyone can take ${lim.minPct}% or more, from ${money(minNgn)} for ≈ ${Rules.shareMeatKg(meatTotalOf(gb), minNgn, gb.total_ngn).toFixed(1)} kg of meat.${gb.open_until ? ` Open until ${esc(fmtWhen(gb.open_until))}.` : ''}</p></div>
+      <button type="button" class="btn btn-gold shrink-0" data-action="split-join"><i data-lucide="user-plus"></i>Join this split</button></div>`;
+  }
+  function splitPeopleHtml(gb) {
+    return gb.participants.map((x, i) => {
+      const amt = shareAmount(gb, i + 1);
+      const where = x.fulfilment === 'pickup' ? 'Pickup' : x.lga ? `${esc(x.lga)} LGA` : 'Delivery';
+      const meat = Number(x.meat_kg ?? gb.meat_share_kg) || 0;
+      const rounding = i === 0 && gb.split_mode !== 'custom' && amt !== gb.per_person_ngn ? ' · covers the rounding' : '';
+      return `<div class="split-person${x.paid ? ' is-paid' : ''}">
+        <span class="role-avatar is-light">${esc(initialsOf(shownName(gb, x.name)) || '?')}</span>
+        <span class="min-w-0 flex-1"><span class="font-semibold text-forest block truncate">${esc(shownName(gb, x.name))}${x.joined ? ' <span class="split-joined">joined</span>' : ''}</span>
+          <span class="text-xs text-ink-500 block truncate">${i === 0 ? '<b class="text-gold-700">Organiser</b> · ' : ''}${where} · ${money(amt)} (${pctOfTotal(amt, gb.total_ngn)}%)${meat ? ` · ≈${meat.toFixed(1)}kg` : ''}${rounding}</span></span>
+        ${x.paid ? '<span class="badge badge-green shrink-0"><i data-lucide="circle-check"></i>Paid</span>' : `<button type="button" class="btn btn-gold btn-sm shrink-0" data-action="split-pay" data-share="${i + 1}">Pay share</button>`}
+      </div>`;
+    }).join('');
+  }
+  function splitLiveHtml(gb) {
+    const pr = splitProgress(gb);
+    const done = pr.paid >= pr.total;
+    return `${progressHtml(pr)}
+      ${done ? '<div class="split-done mt-4"><i data-lucide="party-popper"></i><span><b>Fully paid!</b> Suprema will weigh, cut and package each share, then deliver it across Lagos or have it ready for pickup.</span></div>' : ''}
+      ${openCardHtml(gb, pr)}
+      <p class="label mt-6 mb-2">Who's sharing</p>
+      <div class="split-people">${splitPeopleHtml(gb)}</div>`;
+  }
 
   function openSplitPage(code, payload) {
     state.splitView = { code, payload: payload || '' };
     const gb = currentSplit();
     if (!gb) return false;
     const a = findAnimal(gb.animal_id);
-    const paid = gb.participants.map((x, i) => (x.paid ? i + 1 : 0)).filter(Boolean);
-    const collected = paid.reduce((sum, n) => sum + shareAmount(gb, n), 0);
-    const link = gb.fromLink ? siteLink(`split/${gb.code}/${state.splitView.payload}`) : splitLink(gb);
-    const done = paid.length === gb.shares;
+    const link = splitLink(gb);
+    const custom = gb.split_mode === 'custom';
+    const live = splitLiveHtml(gb);
     openModal(`<div class="split-page">
       <div class="split-hero">
         <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover')}</div>
         <div class="min-w-0">
           <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · ${esc(gb.code)}</p>
           <h3 id="modal-title" class="font-display text-3xl sm:text-4xl text-white mt-2">${esc(gb.animal_name)}</h3>
-          <p class="text-ivory/75 text-sm mt-1">${esc(gb.animal_id)}${a ? ` · ${a.weight_kg}kg · vet-certified` : ''} · shared by ${gb.shares} households</p>
-          <div class="split-stats mt-4">
-            <div><span>Each share</span><b>${money(gb.per_person_ngn)}</b></div>
-            <div><span>Meat per share</span><b>≈${Number(gb.meat_share_kg).toFixed(1)}kg</b></div>
-            <div><span>Whole animal</span><b>${money(gb.total_ngn)}</b></div>
-          </div>
+          <p class="text-ivory/75 text-sm mt-1">${esc(gb.animal_id)}${a ? ` · ${a.weight_kg}kg · vet-certified` : ''} · ${custom ? (isOpenSplit(gb) ? 'custom shares, open to join' : 'custom shares') : `shared by ${gb.shares} households`}</p>
+          <div class="split-stats mt-4">${custom
+            ? `<div><span>Whole animal</span><b>${money(gb.total_ngn)}</b></div><div><span>Meat in all</span><b>≈${meatTotalOf(gb).toFixed(1)}kg</b></div><div><span>Per 10%</span><b>${money(Math.round(gb.total_ngn / 10))}</b></div>`
+            : `<div><span>Each share</span><b>${money(gb.per_person_ngn)}</b></div><div><span>Meat per share</span><b>≈${Number(gb.meat_share_kg).toFixed(1)}kg</b></div><div><span>Whole animal</span><b>${money(gb.total_ngn)}</b></div>`}</div>
         </div>
       </div>
       <div class="p-5 sm:p-7">
-        <div class="flex flex-wrap justify-between gap-2 text-sm font-semibold text-forest"><span data-split-count>${paid.length} of ${gb.shares} shares paid</span><span>${money(collected)} of ${money(gb.total_ngn)}</span></div>
-        <div class="split-bar mt-2"><span style="width:${Math.round(paid.length / gb.shares * 100)}%"></span></div>
-        ${done ? '<div class="split-done mt-4"><i data-lucide="party-popper"></i><span><b>Fully paid!</b> Suprema will weigh, cut and package each share and deliver it across Lagos.</span></div>' : ''}
-        <p class="label mt-6 mb-2">Who's sharing</p>
-        <div class="split-people">${gb.participants.map((x, i) => `<div class="split-person${x.paid ? ' is-paid' : ''}">
-          <span class="role-avatar is-light">${esc(initialsOf(x.name) || '?')}</span>
-          <span class="min-w-0 flex-1"><span class="font-semibold text-forest block truncate">${esc(x.name)}</span>
-            <span class="text-xs text-ink-500 block truncate">${i === 0 ? '<b class="text-gold-700">Organiser</b> · ' : ''}${x.lga ? `${esc(x.lga)} LGA · ` : ''}${money(shareAmount(gb, i + 1))}${i === 0 && shareAmount(gb, 1) !== gb.per_person_ngn ? ' · covers the rounding' : ''}</span></span>
-          ${x.paid ? '<span class="badge badge-green shrink-0"><i data-lucide="circle-check"></i>Paid</span>' : `<button type="button" class="btn btn-gold btn-sm shrink-0" data-action="split-pay" data-share="${i + 1}">Pay my share</button>`}
-        </div>`).join('')}</div>
+        <div data-split-live data-sig="${esc(live)}">${live}</div>
         <div class="mt-6 flex flex-wrap gap-3">
-          <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(whatsappMessage(gb, link))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Share on WhatsApp</a>
+          <button type="button" class="btn btn-whatsapp" data-action="split-share-photo"><i data-lucide="image"></i>Share with photo</button>
+          <a class="btn btn-outline" href="https://wa.me/?text=${encodeURIComponent(splitMessage(gb, link))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>WhatsApp text</a>
           <button type="button" class="btn btn-outline" data-action="copy" data-copy="${esc(link)}"><i data-lucide="link"></i>Copy link</button>
         </div>
-        <p class="text-xs text-ink-500 mt-5 flex items-start gap-2"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i><span>Demo payments: no money is charged.${gb.fromLink ? ' Payments made on this phone show here; with the Suprema system online, everyone in the split sees them at once.' : ''}</span></p>
+        <p class="text-xs text-ink-500 mt-5 flex items-start gap-2"><i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i><span>Demo payments: no money is charged.${gb.fromLink ? ' Joins and payments made on this phone show here; with the Suprema system online, everyone in the split sees them at once.' : ''}</span></p>
       </div>
     </div>`, { size: 'md' });
+    prepareShareCard(gb);
     return true;
+  }
+
+  /* Live mode polls every few seconds: someone joining or paying on another phone appears here. */
+  function refreshSplitPage() {
+    const box = $('#modal-body [data-split-live]');
+    if (!box || $('#modal').hidden) return;
+    const gb = currentSplit();
+    if (!gb) return;
+    const html = splitLiveHtml(gb);
+    if (box.dataset.sig === html) return;
+    box.dataset.sig = html;
+    box.innerHTML = html;
+    icons(box);
+    prepareShareCard(gb);
+  }
+
+  /* -------------------------------------------- joining an open split from the link */
+  function joinSizes(gb) {
+    const pr = splitProgress(gb);
+    const lim = Rules.groupRules(meta());
+    const minNgn = Rules.minShareNgn(gb.total_ngn, lim.minPct);
+    // 10% steps that leave nothing or at least the minimum for the next person, then "all that's left".
+    const sizes = [];
+    for (let pct = 10; pct < 100; pct += 10) {
+      const amt = Rules.minShareNgn(gb.total_ngn, pct);
+      if (amt < pr.open && !Rules.joinProblem(pr.open, amt, minNgn, gb.participants.length, lim.hi)) sizes.push({ amt, label: `${pct}%` });
+    }
+    if (!Rules.joinProblem(pr.open, pr.open, minNgn, gb.participants.length, lim.hi)) sizes.push({ amt: pr.open, label: sizes.length ? `All ${pctOfTotal(pr.open, gb.total_ngn)}%` : `${pctOfTotal(pr.open, gb.total_ngn)}%`, all: true });
+    return sizes;
+  }
+  function openJoinSplit() {
+    const gb = currentSplit();
+    if (!gb) return;
+    const sizes = joinSizes(gb);
+    const pr = splitProgress(gb);
+    if (!sizes.length || pr.expired) { toast('This split has no open part left to join.', 'error', 'circle-alert'); refreshSplitPage(); return; }
+    const pick = sizes[0].amt;
+    const kg = (amt) => Rules.shareMeatKg(meatTotalOf(gb), amt, gb.total_ngn).toFixed(1);
+    openModal(`<div class="p-6 sm:p-8">
+      <button type="button" class="text-sm font-semibold text-forest inline-flex items-center gap-1.5" data-action="split-back"><i data-lucide="arrow-left" class="w-4 h-4"></i>Back to the split</button>
+      <p class="eyebrow text-gold-700 mt-5"><span class="eyebrow-line"></span>Join the split · ${esc(gb.code)}</p>
+      <h3 id="modal-title" class="font-display text-3xl sm:text-4xl text-forest mt-2">Take part of ${esc(gb.animal_name)}</h3>
+      <p class="text-ink-500 mt-1">${pctOfTotal(pr.open, gb.total_ngn)}% is still open. Pick your part: you pay when you join, and your meat matches what you pay.</p>
+      <form id="join-form" class="mt-5" novalidate>
+        <p class="label mb-2">Your part</p>
+        <div class="join-sizes" role="radiogroup" aria-label="Your part">${sizes.map((s) => `<button type="button" role="radio" aria-checked="${s.amt === pick}" data-join-size="${s.amt}"><b>${s.label}</b><span>${fmt(s.amt)}</span><small>≈ ${kg(s.amt)} kg</small></button>`).join('')}</div>
+        <input type="hidden" name="amount_ngn" value="${pick}">
+        <div class="grid sm:grid-cols-2 gap-3 mt-5">
+          <label class="field"><span class="label">Your name</span><input class="input" name="name" required minlength="2" maxlength="80" autocomplete="name" placeholder="e.g. Kemi Lawal" aria-label="Your name"></label>
+          <label class="field"><span class="label">Phone / WhatsApp</span><input class="input" name="phone" type="tel" required minlength="7" maxlength="24" autocomplete="tel" placeholder="0803 000 0000" aria-label="Your phone or WhatsApp number"></label>
+        </div>
+        <div class="seg w-full grid grid-cols-2 mt-4" role="radiogroup" aria-label="Delivery or pickup">
+          <button type="button" role="radio" class="justify-center" data-join-fulfil="delivery" aria-checked="true"><i data-lucide="truck"></i>Deliver to me</button>
+          <button type="button" role="radio" class="justify-center" data-join-fulfil="pickup" aria-checked="false"><i data-lucide="store"></i>I'll pick up</button>
+        </div>
+        <input type="hidden" name="fulfilment" value="delivery">
+        <div class="grid sm:grid-cols-2 gap-3 mt-3" data-join-address>
+          <label class="field"><span class="label">Delivery address</span><input class="input" name="address" data-lga-address required minlength="3" maxlength="200" autocomplete="street-address" placeholder="e.g. 5 Awolowo Road, Ikoyi" aria-label="Delivery address"></label>
+          <label class="field"><span class="label">Lagos LGA</span><select class="select" name="lga" data-lga-select required aria-label="Lagos LGA">${lgaOptions(true)}</select><span class="hint lga-hint" data-lga-hint></span></label>
+        </div>
+        <p class="p-pickup mt-3" data-join-pickup hidden><i data-lucide="store"></i><span>Collect at the Suprema front desk. We message you when your share is ready.</span></p>
+        <p class="text-xs text-ink-500 mt-4 flex items-start gap-2"><i data-lucide="lock" class="w-4 h-4 shrink-0 mt-0.5"></i><span>Only Suprema sees your phone number and address. Others in the split see your first name and initial.</span></p>
+        <div class="form-error mt-3" hidden></div>
+        <button type="submit" class="btn btn-gold btn-lg btn-block mt-5"><i data-lucide="user-plus"></i>Join and pay <span data-join-total>${fmt(pick)}</span></button>
+        <p class="mt-3 text-center"><button type="button" class="text-xs text-ink-500 underline underline-offset-4 hover:text-forest" data-action="join-demo">Demo autofill</button></p>
+      </form>
+    </div>`, { size: 'sm' });
+    const form = $('#join-form');
+    const lga = bindLga(form.address, form.lga, $('[data-lga-hint]', form));
+    form.addEventListener('click', (e) => {
+      const size = e.target.closest('[data-join-size]');
+      if (size) {
+        $$('[data-join-size]', form).forEach((b) => b.setAttribute('aria-checked', String(b === size)));
+        form.amount_ngn.value = size.dataset.joinSize;
+        $('[data-join-total]', form).textContent = fmt(Number(size.dataset.joinSize));
+      }
+      const how = e.target.closest('[data-join-fulfil]');
+      if (how) {
+        $$('[data-join-fulfil]', form).forEach((b) => b.setAttribute('aria-checked', String(b === how)));
+        form.fulfilment.value = how.dataset.joinFulfil;
+        $('[data-join-address]', form).hidden = how.dataset.joinFulfil === 'pickup';
+        $('[data-join-pickup]', form).hidden = how.dataset.joinFulfil !== 'pickup';
+      }
+      if (e.target.closest('[data-action="join-demo"]')) {
+        form.name.value = 'Kemi Lawal'; form.phone.value = '0809 555 0123'; form.address.value = '5 Awolowo Road, Ikoyi'; lga.sync(); clearFormError(form);
+      }
+    });
+    form.addEventListener('submit', (e) => { e.preventDefault(); submitJoin(form); });
+  }
+  async function submitJoin(form) {
+    if (!checkForm(form)) return;
+    const gb = currentSplit();
+    if (!gb) return;
+    const v = formValues(form);
+    const pickup = v.fulfilment === 'pickup';
+    const body = { name: v.name, phone: v.phone, amount_ngn: Number(v.amount_ngn), fulfilment: pickup ? 'pickup' : 'delivery', address: pickup ? '' : v.address, lga: pickup ? '' : v.lga };
+    await withBusy($('button[type="submit"]', form), async () => {
+      try {
+        // In live mode a split created moments ago may not have synced yet: fetch before deciding.
+        let target = gb;
+        if (gb.fromLink && state.live) { try { await Data.sync(); } catch (e) { /* offline: keep it on this phone */ } target = currentSplit() || gb; }
+        let share;
+        if (target.fromLink) { if (!LocalStore.db) LocalStore.load(); share = LocalStore.joinLinkSplit(target, body).share; }
+        else { share = (await Data.joinGroupBuy(target.code, body)).share; await refreshAfterChange(); }
+        toast(`You're in, ${esc(firstName(body.name))}. Now pay your part to hold it.`, 'ok', 'user-plus');
+        openSharePayment(share);
+      } catch (err) {
+        showFormError(form, err.message);
+        if (err.status === 409 && !gb.fromLink) refreshAfterChange();
+      }
+    });
+  }
+
+  /* ---------------------------------------------- forwarding with the animal's photo
+     WhatsApp can't read a picture for one split from a single-page site, so the phone's share sheet
+     gets a photo card (drawn here) along with the message and link. Where a browser can't share files,
+     the card opens in a preview to save, next to the WhatsApp text. */
+  const loadImage = (src) => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = src; });
+  async function drawShareCard(gb, withPhoto = true) {
+    const a = findAnimal(gb.animal_id);
+    const pr = splitProgress(gb);
+    const W = 1080;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = W;
+    const g = c.getContext('2d');
+    try { await Promise.all([document.fonts.load('600 72px "Playfair Display"'), document.fonts.load('700 34px "Plus Jakarta Sans"'), document.fonts.load('800 26px "Plus Jakarta Sans"')]); } catch (e) { /* system fonts */ }
+    g.fillStyle = '#07190F'; g.fillRect(0, 0, W, W);
+    const photo = withPhoto && a?.images?.profile ? await loadImage(a.images.profile).catch(() => null) : null;
+    const PH = 600;
+    if (photo) {
+      const s = Math.max(W / photo.naturalWidth, PH / photo.naturalHeight);
+      const dw = photo.naturalWidth * s; const dh = photo.naturalHeight * s;
+      g.drawImage(photo, (W - dw) / 2, (PH - dh) / 2, dw, dh);
+    }
+    const fade = g.createLinearGradient(0, PH - 260, 0, PH + 10);
+    fade.addColorStop(0, 'rgba(7,25,15,0)'); fade.addColorStop(1, '#07190F');
+    g.fillStyle = fade; g.fillRect(0, PH - 260, W, 280);
+    g.fillStyle = 'rgba(7,25,15,.78)';
+    g.beginPath(); g.roundRect(48, 48, 420, 64, 32); g.fill();
+    g.fillStyle = '#E4CB93'; g.font = '800 26px "Plus Jakarta Sans", sans-serif'; g.textBaseline = 'middle';
+    g.fillText('SUPREMA · SHARE-A-RAM', 80, 81);
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#FFFFFF'; g.font = '600 72px "Playfair Display", Georgia, serif';
+    g.fillText(gb.animal_name, 64, PH + 40, W - 128);
+    g.fillStyle = 'rgba(249,248,244,.75)'; g.font = '600 30px "Plus Jakarta Sans", sans-serif';
+    g.fillText(`${gb.animal_id}${a ? ` · ${a.weight_kg}kg · vet-certified` : ''} · ${gb.code}`, 64, PH + 92, W - 128);
+    // The paid / claimed / open bar, as on the split page.
+    const bx = 64; const by = PH + 140; const bw = W - 128; const bh = 26;
+    g.fillStyle = 'rgba(249,248,244,.14)'; g.beginPath(); g.roundRect(bx, by, bw, bh, 13); g.fill();
+    g.save(); g.beginPath(); g.roundRect(bx, by, bw, bh, 13); g.clip();
+    const paidW = bw * pr.paid / pr.total; const claimW = bw * Math.max(0, pr.claimed - pr.paid) / pr.total;
+    g.fillStyle = '#1E7A4C'; g.fillRect(bx, by, paidW, bh);
+    g.fillStyle = '#C89B3C'; g.fillRect(bx + paidW, by, claimW, bh);
+    g.restore();
+    g.fillStyle = '#FFFFFF'; g.font = '700 40px "Plus Jakarta Sans", sans-serif';
+    const open = pr.open > 0 && !pr.expired;
+    g.fillText(open ? `${pctOfTotal(pr.claimed, pr.total)}% taken · ${pctOfTotal(pr.open, pr.total)}% still open` : `Shared by ${pr.people} · ${pr.paidCount} of ${pr.people} paid`, 64, by + 92, W - 128);
+    const lim = Rules.groupRules(meta());
+    const minNgn = Math.min(Rules.minShareNgn(gb.total_ngn, lim.minPct), pr.open || Infinity);
+    g.fillStyle = '#E4CB93'; g.font = '700 34px "Plus Jakarta Sans", sans-serif';
+    const cta = open ? `Join from ${fmt(minNgn)} for ≈ ${Rules.shareMeatKg(meatTotalOf(gb), minNgn, gb.total_ngn).toFixed(1)} kg of meat`
+      : gb.split_mode === 'custom' ? `Whole animal ${fmt(gb.total_ngn)} · meat matches what you pay` : `${fmt(gb.per_person_ngn)} a share · ≈ ${Number(gb.meat_share_kg).toFixed(1)} kg each`;
+    g.fillText(cta, 64, by + 148, W - 128);
+    g.fillStyle = 'rgba(249,248,244,.6)'; g.font = '600 26px "Plus Jakarta Sans", sans-serif';
+    g.fillText(open ? `Open the link to join and pay your part${gb.open_until ? ` · until ${fmtWhen(gb.open_until)}` : ''}` : 'Open the link to see who\'s in and pay your share', 64, W - 56, W - 128);
+    const blob = await new Promise((resolve) => { try { c.toBlob(resolve, 'image/png'); } catch (e) { resolve(null); } });
+    // A page opened from disk taints the canvas with its own photo: draw the card without it instead.
+    if (!blob && withPhoto) return drawShareCard(gb, false);
+    return blob ? new File([blob], `suprema-${gb.code.toLowerCase()}.png`, { type: 'image/png' }) : null;
+  }
+  // Drawn ahead of the tap, because a phone only allows the share sheet straight after a tap.
+  function prepareShareCard(gb) {
+    const key = JSON.stringify([gb.code, splitProgress(gb), state.currency]);
+    if (state.shareCard?.key === key) return state.shareCard.ready;
+    const ready = drawShareCard(gb).catch(() => null);
+    state.shareCard = { key, code: gb.code, ready, file: null };
+    ready.then((file) => { if (state.shareCard?.key === key) state.shareCard.file = file; });
+    return ready;
+  }
+  async function shareSplitWithPhoto(code) {
+    if (code) state.splitView = { code, payload: '' };
+    const gb = currentSplit();
+    if (!gb) return;
+    const link = splitLink(gb);
+    const text = splitMessage(gb, link);
+    const file = state.shareCard?.code === gb.code && state.shareCard.file ? state.shareCard.file : await prepareShareCard(gb);
+    if (file && navigator.canShare?.({ files: [file], text })) {
+      try { await navigator.share({ files: [file], text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    openShareCardPreview(gb, file, text);
+  }
+  function openShareCardPreview(gb, file, text) {
+    const url = file ? URL.createObjectURL(file) : '';
+    openModal(`<div class="p-6 sm:p-8">
+      <button type="button" class="text-sm font-semibold text-forest inline-flex items-center gap-1.5" data-action="split-back"><i data-lucide="arrow-left" class="w-4 h-4"></i>Back to the split</button>
+      <p class="eyebrow text-gold-700 mt-5"><span class="eyebrow-line"></span>Photo card · ${esc(gb.code)}</p>
+      <h3 id="modal-title" class="font-display text-3xl text-forest mt-2">Send it with the photo</h3>
+      <p class="text-ink-500 mt-1 text-sm">Save the card, then attach it in WhatsApp with the message. On a phone, "Share with photo" sends both in one go.</p>
+      ${url ? `<img src="${url}" alt="Share-a-Ram card for ${esc(gb.animal_name)}" class="share-card-img mt-5">` : '<p class="form-error mt-4">The photo card could not be drawn in this browser.</p>'}
+      <div class="mt-5 flex flex-wrap gap-3">
+        ${url ? `<a class="btn btn-forest" href="${url}" download="${esc(file.name)}"><i data-lucide="download"></i>Save photo</a>` : ''}
+        <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Open WhatsApp</a>
+      </div>
+    </div>`, { size: 'sm', onClose: () => { if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); } });
   }
 
   function openSharePayment(share, method = 'card') {
@@ -2137,7 +2758,7 @@
       <button type="button" class="text-sm font-semibold text-forest inline-flex items-center gap-1.5" data-action="split-back"><i data-lucide="arrow-left" class="w-4 h-4"></i>Back to the split</button>
       <p class="eyebrow text-gold-700 mt-5"><span class="eyebrow-line"></span>Pay your share · ${esc(gb.code)}</p>
       <h3 id="modal-title" class="font-display text-4xl text-forest mt-2">${money(amount)}</h3>
-      <p class="text-ink-500 mt-1">Share ${share} of ${gb.shares} · ${esc(person.name)} · ${esc(gb.animal_name)}</p>
+      <p class="text-ink-500 mt-1">${gb.split_mode === 'custom' ? `${pctOfTotal(amount, gb.total_ngn)}% · ≈${(Number(person.meat_kg) || 0).toFixed(1)}kg` : `Share ${share} of ${gb.shares}`} · ${esc(shownName(gb, person.name))} · ${esc(gb.animal_name)}</p>
       <div class="seg w-full grid grid-cols-3 mt-5" role="radiogroup" aria-label="Payment method">
         ${[['card', 'credit-card', 'Card'], ['transfer', 'landmark', 'Transfer'], ['ussd', 'smartphone', 'USSD']].map(([id, icon, label]) => `<button type="button" role="radio" class="justify-center" aria-checked="${id === method}" data-action="split-method" data-share="${share}" data-method="${id}"><i data-lucide="${icon}"></i>${label}</button>`).join('')}
       </div>
@@ -2167,7 +2788,7 @@
           <p class="eyebrow text-gold-700 mt-6 justify-center"><span class="eyebrow-line"></span>Payment received<span class="eyebrow-line"></span></p>
           <h3 id="modal-title" class="font-display text-4xl text-forest mt-2">${money(pay.amount_ngn)}</h3>
           <p class="text-ink-500 mt-2">Thank you, ${esc(firstName(pay.name))}. Your share of ${esc(gb.animal_name)} is paid.</p>
-          <dl class="kv text-left mt-6 max-w-sm mx-auto"><dt>Receipt</dt><dd class="font-mono">${esc(pay.ref)}</dd><dt>Split</dt><dd>${esc(gb.code)} · share ${pay.share} of ${gb.shares}</dd><dt>Method</dt><dd>${{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[pay.method]} (demo)</dd></dl>
+          <dl class="kv text-left mt-6 max-w-sm mx-auto"><dt>Receipt</dt><dd class="font-mono">${esc(pay.ref)}</dd><dt>Split</dt><dd>${esc(gb.code)} · ${gb.split_mode === 'custom' ? `${pctOfTotal(pay.amount_ngn, gb.total_ngn)}% share` : `share ${pay.share} of ${gb.shares}`}</dd><dt>Method</dt><dd>${{ card: 'Card', transfer: 'Bank transfer', ussd: 'USSD' }[pay.method]} (demo)</dd></dl>
           <button type="button" class="btn btn-forest btn-lg mt-7" data-action="split-back"><i data-lucide="users"></i>Back to the split</button>
         </div>`, { size: 'sm' });
         toast(`<strong>${esc(pay.ref)}</strong>: ${esc(firstName(pay.name))} paid ${fmt(pay.amount_ngn)} for ${esc(gb.code)}.`, 'ok', 'wallet');
@@ -2178,16 +2799,46 @@
     });
   }
 
-  function whatsappMessage(gb, url) {
+  /* The WhatsApp text: an invite for a closed split, a broadcast (groups, Status) while part is open. */
+  function splitMessage(gb, url) {
     const a = findAnimal(gb.animal_id);
+    const pr = splitProgress(gb);
+    const head = `*${gb.animal_id} ${gb.animal_name}*${a ? ` (${a.weight_kg}kg, vet-certified)` : ''}`;
+    if (pr.open > 0 && !pr.expired) {
+      const lim = Rules.groupRules(meta());
+      const minNgn = Math.min(Rules.minShareNgn(gb.total_ngn, lim.minPct), pr.open);
+      return [
+        `🐏 *Suprema Share-a-Ram*: join our split!`,
+        ``,
+        `${head}: *${pctOfTotal(pr.claimed, pr.total)}% taken, ${pctOfTotal(pr.open, pr.total)}% still open*.`,
+        ``,
+        `• Take ${lim.minPct}% or more: from *${fmt(minNgn)}*, or *${fmt(pr.open)}* for all that's left`,
+        `• Your meat matches what you pay: about *${(meatTotalOf(gb) / 10).toFixed(1)}kg* per 10%`,
+        `• Delivered to your address in Lagos, or pick up at Suprema`,
+        ...(gb.open_until ? [`• Open until ${fmtWhen(gb.open_until)}`] : []),
+        ``,
+        `Join and pay your part 👉 ${url}`,
+      ].join('\n');
+    }
+    if (gb.split_mode === 'custom') {
+      return [
+        `🐏 *Suprema Share-a-Ram*: you're invited!`,
+        ``,
+        `I've reserved ${head} for us to share:`,
+        ``,
+        ...gb.participants.map((x, i) => { const amt = shareAmount(gb, i + 1); return `• ${shownName(gb, x.name)}: *${fmt(amt)}* (${pctOfTotal(amt, gb.total_ngn)}%), ≈${(Number(x.meat_kg) || 0).toFixed(1)}kg, ${x.fulfilment === 'pickup' ? 'pickup' : 'delivered'}`; }),
+        ``,
+        `See who's in and pay your share 👉 ${url}`,
+      ].join('\n');
+    }
     return [
       `🐏 *Suprema Share-a-Ram*: you're invited!`,
       ``,
-      `I've reserved *${gb.animal_id} ${gb.animal_name}*${a ? ` (${a.weight_kg}kg, vet-certified)` : ''} to split ${gb.shares} ways.`,
+      `I've reserved ${head} to split ${gb.shares} ways.`,
       ``,
       `• Your share: *${fmt(gb.per_person_ngn)}*`,
       `• Est. dressed meat: *${Number(gb.meat_share_kg).toFixed(1)}kg* each, weighed equally & hygienically packaged`,
-      `• Delivered to each address across Lagos`,
+      `• Delivered to each address across Lagos, or picked up at Suprema`,
       ``,
       `See who's in and pay your share 👉 ${url}`,
     ].join('\n');
@@ -2197,10 +2848,15 @@
     const box = $('#gb-result');
     const res = state.lastSplit;
     if (!res) { box.hidden = true; box.innerHTML = ''; return; }
-    const gb = res.group_buy;
+    // The stored split, once synced, includes anyone who has joined or paid since.
+    const gb = state.data.group_buys.find((g) => g.code === res.group_buy.code) || res.group_buy;
     const shareUrl = splitLink(gb);
-    const msg = whatsappMessage(gb, shareUrl);
+    const msg = splitMessage(gb, shareUrl);
     const display = shortLink(`split/${gb.code}`) + '/…';
+    const pr = splitProgress(gb);
+    const summary = gb.split_mode === 'custom'
+      ? `Custom shares · ${pctOfTotal(pr.claimed, pr.total)}% taken${pr.open > 0 ? ` · ${pctOfTotal(pr.open, pr.total)}% open for others` : ''} · logged live in Suprema Command`
+      : `${gb.shares} shares of ${money(gb.per_person_ngn, 'font-bold text-forest')} · logged live in Suprema Command`;
     box.hidden = false;
     box.innerHTML = `
       <div class="card p-6 border-[rgba(200,155,60,.5)]">
@@ -2209,15 +2865,16 @@
             <span class="badge badge-green"><i data-lucide="circle-check"></i>Split created &amp; animal reserved</span>
             ${res.account_saved ? '<span class="badge badge-soft ml-1"><i data-lucide="user-check"></i>Suprema account saved</span>' : ''}
             <p class="font-display text-3xl text-forest mt-3">${esc(gb.code)}</p>
-            <p class="text-sm text-ink-500 mt-1">${gb.shares} shares of ${money(gb.per_person_ngn, 'font-bold text-forest')} · logged live in Suprema Command</p>
+            <p class="text-sm text-ink-500 mt-1">${summary}</p>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" data-action="gb-new"><i data-lucide="plus"></i>Start another split</button>
         </div>
         <div class="split-link mt-5"><i data-lucide="link" class="w-4 h-4 shrink-0"></i><code>${esc(display)}</code><button type="button" class="btn btn-gold btn-sm" data-action="copy" data-copy="${esc(shareUrl)}"><i data-lucide="copy"></i>Copy link</button></div>
-        <p class="label mt-6 mb-2">WhatsApp invite preview</p>
+        <p class="label mt-6 mb-2">${pr.open > 0 ? 'WhatsApp broadcast preview · for groups and Status' : 'WhatsApp invite preview'}</p>
         <div class="wa-frame"><div class="wa-bubble">${esc(msg).replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')}<span class="wa-meta">${fmtTime(gb.created_at)}<i data-lucide="check-check"></i></span></div></div>
         <div class="mt-5 flex flex-wrap gap-3">
-          <a class="btn btn-whatsapp" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>Open in WhatsApp</a>
+          <button type="button" class="btn btn-whatsapp" data-action="split-share-photo" data-code="${esc(gb.code)}"><i data-lucide="image"></i>Share with photo</button>
+          <a class="btn btn-outline" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i>WhatsApp text</a>
           <button type="button" class="btn btn-outline" data-action="copy" data-copy-message="1"><i data-lucide="copy"></i>Copy message</button>
           <button type="button" class="btn btn-forest" data-action="split-open" data-code="${esc(gb.code)}"><i data-lucide="users"></i>Open the split page</button>
         </div>
@@ -2240,10 +2897,15 @@
     if (!gbStepOneOk()) return;
     const step2 = $('[data-gb-step="2"]');
     if (!checkForm(step2)) return;
-    const participants = $$('.p-row', form).map((row) => formValues(row));
+    const n = groupNumbers();
+    if (n.custom) {
+      const [ok, status] = allocStatus(n);
+      if (!ok) { showFormError(step2, status); $('#gb-alloc').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    }
+    const participants = $$('.p-row', form).map((row, i) => ({ ...formValues(row), ...(n.custom ? { amount_ngn: n.amounts[i] } : {}) }));
     const save = form.save_account.checked;
     const organiser = { name: form.organiser_name.value.trim(), phone: form.organiser_phone.value.trim(), email: save ? form.organiser_email.value.trim() : '', save_account: save };
-    const payload = { animal_id: state.groupBuy.animalId, shares: state.groupBuy.shares, participants, organiser };
+    const payload = { animal_id: state.groupBuy.animalId, shares: state.groupBuy.shares, participants, organiser, split_mode: n.custom ? 'custom' : 'equal', open_ngn: n.custom ? n.open : 0 };
     await withBusy($('button[type="submit"]', form), async () => {
       try {
         const res = await Data.createGroupBuy(payload);
@@ -2251,7 +2913,8 @@
         await refreshAfterChange();
         renderSplitResult();
         scrollToEl($('#gb-result'));
-        toast(`Split <strong>${esc(res.group_buy.code)}</strong> created: ${res.group_buy.shares} shares of ${fmt(res.group_buy.per_person_ngn)}.${res.account_saved ? ' Your Suprema account is saved.' : ''}`, 'ok', 'users');
+        const made = res.group_buy;
+        toast(`Split <strong>${esc(made.code)}</strong> created: ${made.split_mode === 'custom' ? `custom shares${made.open_ngn ? `, ${pctText(bpOf(made.open_ngn, made.total_ngn))}% open for others` : ''}` : `${made.shares} shares of ${fmt(made.per_person_ngn)}`}.${res.account_saved ? ' Your Suprema account is saved.' : ''}`, 'ok', 'users');
       } catch (err) {
         showFormError(step2, err.message);
         if (err.status === 409) refreshAfterChange();
@@ -3904,11 +4567,20 @@
       chip: o.order_type === 'hold' ? `Hold · ${daysBetween(lagosToday(), o.delivery_date)}d` : o.discount_pct ? `−${o.discount_pct}%` : '',
       meta: `${o.customer_name} · ${o.channel} · ${o.order_type === 'hold' ? `held until ${fmtDate(o.delivery_date, { day: 'numeric', month: 'short' })} · ${fmt(o.deposit_ngn)} lock` : o.item_type === 'agro' ? 'Agro retail' : o.fulfillment === 'processed' ? 'Processed & packed' : 'Live'} · ${o.delivery_zone_name}${o.order_type === 'hold' ? '' : ` · ${fmtDate(o.delivery_date, { day: 'numeric', month: 'short' })} ${o.delivery_slot}`}`,
     }));
-    d.group_buys.forEach((g) => items.push({
-      key: 'g' + g.id, kind: 'group', type: 'group_buys', id: g.id, ref: g.code, created_at: g.created_at, status: g.status, icon: 'users', amount: g.total_ngn,
-      title: `${g.shares}-way Share-a-Ram · ${g.animal_name}`, tag: g.animal_id,
-      meta: `${g.organiser_name || g.participants[0]?.name || 'Organiser'} + ${g.shares - 1} · ${fmt(g.per_person_ngn)} each · ${Number(g.meat_share_kg).toFixed(1)}kg per share${g.participants.some((x) => x.paid) ? ` · ${g.participants.filter((x) => x.paid).length}/${g.shares} paid` : ''}`,
-    }));
+    d.group_buys.forEach((g) => {
+      const paid = g.participants.some((x) => x.paid) ? ` · ${g.participants.filter((x) => x.paid).length}/${g.participants.length} paid` : '';
+      const who = `${g.organiser_name || g.participants[0]?.name || 'Organiser'}${g.participants.length > 1 ? ` + ${g.participants.length - 1}` : ''}`;
+      const pickups = g.participants.filter((x) => x.fulfilment === 'pickup').length;
+      const custom = g.split_mode === 'custom';
+      const open = custom && g.open_ngn ? Math.max(0, Rules.openLeftNgn(g)) : 0;
+      items.push({
+        key: 'g' + g.id, kind: 'group', type: 'group_buys', id: g.id, ref: g.code, created_at: g.created_at, status: g.status, icon: 'users', amount: g.total_ngn,
+        title: `${custom ? 'Custom' : `${g.shares}-way`} Share-a-Ram · ${g.animal_name}`, tag: g.animal_id,
+        meta: custom
+          ? `${who} · custom shares${open ? ` · ${pctText(bpOf(g.total_ngn - open, g.total_ngn))}% taken, ${pctText(bpOf(open, g.total_ngn))}% open` : ''}${pickups ? ` · ${pickups} pickup` : ''}${paid}`
+          : `${who} · ${fmt(g.per_person_ngn)} each · ${Number(g.meat_share_kg).toFixed(1)}kg per share${pickups ? ` · ${pickups} pickup` : ''}${paid}`,
+      });
+    });
     d.raise_plans.forEach((p) => items.push({
       key: 'r' + p.id, kind: 'raise', type: 'raise_plans', id: p.id, ref: p.ref, created_at: p.created_at, status: p.status, icon: 'sprout', amount: p.paid_today_ngn, per: ' today',
       title: `Buy & Raise · ${p.starter_name}`, tag: null, chip: `${p.months} mo`,
@@ -5406,6 +6078,7 @@
     renderSports();
     if (state.lastSplit) renderSplitResult();
     renderCommand();
+    refreshSplitPage();
   }
 
   function maybeRerender() {
@@ -5431,7 +6104,7 @@
       crm: { tier: 'all', q: '' }, filters: { category: 'All', weight: 'All' }, kioskFilter: 'All', agroTier: 'retail', calc: { productId: 'AGR-001', qty: 12 },
       reportFormRole: null,
     });
-    state.groupBuy = { animalId: null, shares: 4, step: 1 };
+    state.groupBuy = { animalId: null, shares: 4, step: 1, mode: 'equal', open: false, rows: [] };
     state.sports = { eventId: null, classId: 'light', mode: 'entry', seats: 2, tier: 'standard' };
     $('#gb-participants').innerHTML = '';
     $('#gb-form').reset();
@@ -5473,7 +6146,11 @@
       const cs = t.closest('[data-calc-step]');
       if (cs) { state.calc.qty = Math.min(500, Math.max(1, state.calc.qty + Number(cs.dataset.calcStep))); renderAgroCalc(); return; }
       const gbA = t.closest('[data-gb-animal]');
-      if (gbA) { state.groupBuy.animalId = gbA.dataset.gbAnimal; $$('[data-gb-animal]').forEach((b) => b.setAttribute('aria-checked', String(b === gbA))); renderGroupCalc(); clearFormError($('[data-gb-step="1"]')); return; }
+      if (gbA) { keepSharesFor(gbA.dataset.gbAnimal); state.groupBuy.animalId = gbA.dataset.gbAnimal; $$('[data-gb-animal]').forEach((b) => b.setAttribute('aria-checked', String(b === gbA))); renderGroupCalc(null); clearFormError($('[data-gb-step="1"]')); return; }
+      const gbMode = t.closest('[data-split-mode]');
+      if (gbMode) { setSplitMode(gbMode.dataset.splitMode); return; }
+      const fulfil = t.closest('[data-fulfil]');
+      if (fulfil && fulfil.closest('.p-row')) { setFulfilment(fulfil.closest('.p-row'), fulfil.dataset.fulfil); return; }
       const gbS = t.closest('[data-shares]');
       if (gbS) { setShares(Number(gbS.dataset.shares)); return; }
       const gbCat = t.closest('[data-gb-cat]');
@@ -5540,6 +6217,8 @@
         case 'split-pay': openSharePayment(Number(act.dataset.share)); break;
         case 'split-method': openSharePayment(Number(act.dataset.share), act.dataset.method); break;
         case 'split-pay-confirm': confirmSharePayment(act, Number(act.dataset.share), act.dataset.method); break;
+        case 'split-join': openJoinSplit(); break;
+        case 'split-share-photo': shareSplitWithPhoto(act.dataset.code); break;
         case 'open-passport': e.stopPropagation(); openPassport(id); break;
         case 'open-animal-360': e.stopPropagation(); openAnimal(id, 'spin'); break;
         case 'scroll-showroom': scrollToEl($('#showroom')); break;
@@ -5565,9 +6244,13 @@
             const s = SAMPLE_GROUP[i % SAMPLE_GROUP.length];
             $('[name="name"]', row).value = s.name; $('[name="address"]', row).value = s.address; $('[name="remark"]', row).value = s.remark;
             row.syncLga?.();
+            // One person collects at the front desk, to show both handovers.
+            setFulfilment(row, i === 1 ? 'pickup' : 'delivery');
           });
+          if (gbCustom()) sampleShares();
           clearFormError($('[data-gb-step="2"]'));
           break;
+        case 'gb-split-rest': splitRestEqually(); break;
         case 'gb-organiser-demo': {
           const f = $('#gb-form');
           f.organiser_name.value = SAMPLE_ORGANISER.name; f.organiser_phone.value = SAMPLE_ORGANISER.phone;
@@ -5579,7 +6262,9 @@
         case 'gb-next': if (gbStepOneOk()) setGbStep(2); break;
         case 'gb-back': setGbStep(1); break;
         case 'gb-new':
-          state.lastSplit = null; state.groupBuy.step = 1; renderSplitResult(); $('#gb-participants').innerHTML = ''; renderGroupBuy(); scrollTopHard();
+          state.lastSplit = null; state.groupBuy.step = 1; state.groupBuy.rows = []; renderSplitResult(); $('#gb-participants').innerHTML = ''; renderGroupBuy();
+          if (gbCustom()) sampleShares(true);
+          scrollTopHard();
           break;
         case 'copy': {
           const text = act.dataset.copyMessage ? $('#gb-result').dataset.message : act.dataset.copy;
@@ -5644,6 +6329,7 @@
       if (t.matches('[data-calc-range]')) { state.calc.qty = Number(t.value); const out = $('[data-calc-qty]'); if (out) out.value = t.value; clearTimeout(state.calcTimer); state.calcTimer = setTimeout(renderAgroCalc, 60); }
       if (t.id === 'lookup-q') { state.lookupQ = t.value; renderLookup(); icons($('#lookup-list')); }
       if (t.id === 'gb-search') { state.groupBuy.q = t.value; renderGbList(); }
+      if (t.matches('#gb-participants [data-share-pct], #gb-participants [data-share-ngn]')) onShareInput(t);
       if (t.id === 'crm-q') { state.crm.q = t.value; renderCrmTable(); }
       if (t.matches('#gb-form [name="organiser_name"]')) {
         const first = $('#gb-participants .p-row [name="name"]');
@@ -5654,6 +6340,8 @@
     document.addEventListener('change', (e) => {
       if (e.target.matches('[data-calc-product]')) { state.calc.productId = e.target.value; renderAgroCalc(); }
       if (e.target.id === 'gb-save-account') { $('#gb-email-field').hidden = !e.target.checked; if (e.target.checked) $('#gb-form').organiser_email.focus(); }
+      if (e.target.id === 'gb-open-rest') setOpenRest(e.target.checked);
+      if (e.target.matches('[data-share-pct], [data-share-ngn]')) syncShareFields(null); // tidy the number once they leave the field
     });
 
     document.addEventListener('keydown', (e) => {

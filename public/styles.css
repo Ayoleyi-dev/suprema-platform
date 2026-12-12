@@ -1618,6 +1618,39 @@ body.has-overlay { overflow: hidden; }
     background: linear-gradient(to top, #fff 74%, rgba(255,255,255,0)); }
 }
 
+/* ------------------------------------------------ 360° pictures across the site
+   The header's Photos / 360° switch; filmed animals turn on a canvas over their photo, the rest
+   show "360° soon" (cards say it on their own 360° chip). */
+.media-switch button { display: inline-flex; align-items: center; gap: 6px; }
+.media-switch svg { width: 15px; height: 15px; flex: none; }
+.has-spin:not(.absolute) { position: relative; }
+.spin-layer { position: absolute; inset: 0; pointer-events: none; container-type: size; }
+.spin-thumb { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.spin-drag { touch-action: pan-y; cursor: grab; }
+.spin-drag:active { cursor: grabbing; }
+.spin-soon { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 99px;
+  background: rgba(7,25,15,.72); color: var(--gold-300); font-size: 11px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; backdrop-filter: blur(4px); }
+.spin-soon svg { width: 13px; height: 13px; flex: none; }
+@container (max-width: 150px) {
+  .spin-soon { right: 4px; bottom: 4px; height: 20px; padding: 0 5px; }
+  .spin-soon > span { display: none; }
+}
+.chip-soon { display: none; }
+.animal-card .spin-soon-host .spin-soon, .animal-card .spin-soon-host .chip-360 { display: none; }
+.animal-card .spin-soon-host .chip-soon { display: inline; }
+.kiosk-card .spin-soon { right: 14px; bottom: 14px; height: 32px; padding: 0 12px; font-size: 13px; }
+@media print { .spin-layer { display: none !important; } }
+/* Phones: one 360° button that toggles, so the switch fits beside the logo and ₦ £ $. */
+@media (max-width: 640px) {
+  .media-switch [data-media="photo"] { display: none; }
+  .media-switch [data-media="360"] { padding: 0 9px; }
+  .media-switch [data-media="360"] > span { display: none; }
+}
+@media (max-width: 380px) {
+  .brand-word { letter-spacing: .2em !important; }
+  .currency-switch button { padding: 0 8px; }
+}
+
 /* Finger-sized controls and readable labels on touch tablets. */
 @media (hover: none) and (pointer: coarse) and (min-width: 769px) {
   .btn-sm, .filter-group button, .chip, .seg button, .slot-pills button, .share-chips button, .gb-cats button,

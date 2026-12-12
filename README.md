@@ -155,6 +155,18 @@ backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 walkaround.mp4
 
 That animal's tab then shows "Real 360° walk-around" (`public/assets/img/spin/index.json` lists animals with footage).
 
+The same run writes `sprite.webp` (24 evenly spaced frames in one image of about 250 KB). With the header's **Photos / 360°** switch on 360° (the default, except for Data Saver or reduced-motion users), that animal then turns slowly in every picture of it:
+- showroom and kiosk cards;
+- the Share-a-Ram list and summary;
+- the shared split page;
+- the passport, where you can also drag it round.
+
+Tapping a filmed animal opens straight on its 360° tab. Animals not filmed yet keep their photo, with a "360° soon" badge. On phones the switch is a single 360° button that toggles. To rebuild only the sprite from existing frames:
+
+```powershell
+backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 --sprite-only
+```
+
 Options for imperfect clips:
 
 | Option | Use it when |

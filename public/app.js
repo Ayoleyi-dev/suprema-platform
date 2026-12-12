@@ -233,6 +233,11 @@
     lastFocus: null,
   };
   if (!['NGN', 'GBP', 'USD'].includes(state.currency)) state.currency = 'NGN';
+  // Photos or 360° animal pictures across the site (header switch); Data Saver and reduced motion start on photos.
+  state.mediaView = (() => {
+    try { const v = localStorage.getItem('suprema.mediaView'); if (v === 'photo' || v === '360') return v; } catch (e) { /* storage blocked */ }
+    return navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'photo' : '360';
+  })();
 
   /* ----------------------------------------------------------- currency */
   const rates = () => (state.data?.meta?.currency?.rates) || SEED.meta.currency.rates;
@@ -1025,9 +1030,13 @@
     </svg>`;
   }
 
-  function img(src, alt, kind, label, cls = '') {
-    if (!src) return `<div class="img-fallback ${cls}" role="img" aria-label="${esc(alt)}">${artSVG(kind, label)}</div>`;
-    return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" class="${cls}" data-fallback="${kind}" data-label="${esc(label)}">`;
+  /* `spin` (an animal ID) marks a picture that turns in 360° when the header switch is on 360°;
+     `spin:drag` also lets a single big picture be dragged round. See upgradeSpinSlots. */
+  function img(src, alt, kind, label, cls = '', spin = '') {
+    const [spinId, spinOpt] = String(spin || '').split(':');
+    const spinAttr = spinId ? ` data-spin="${esc(spinId)}"${spinOpt === 'drag' ? ' data-spin-drag' : ''}` : '';
+    if (!src) return `<div class="img-fallback ${cls}" role="img" aria-label="${esc(alt)}"${spinAttr}>${artSVG(kind, label)}</div>`;
+    return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" class="${cls}" data-fallback="${kind}" data-label="${esc(label)}"${spinAttr}>`;
   }
 
   window.SupremaImageFallback = function (el) {
@@ -1053,6 +1062,7 @@
     div.supremaPhoto = photo;
     div.className = (el.className || '') + ' img-fallback';
     if (el.id) div.id = el.id;
+    ['spin', 'spinDrag', 'spinMode'].forEach((k) => { if (k in el.dataset) div.dataset[k] = el.dataset[k]; });
     div.setAttribute('role', 'img');
     div.setAttribute('aria-label', el.alt || 'Suprema');
     const alt = el.alt || '';
@@ -1567,12 +1577,12 @@
     const reserved = a.status !== 'Available';
     return `<article class="card animal-card" data-action="open-animal" data-id="${a.id}" tabindex="0" role="button" aria-label="${esc(a.name)}, ${a.weight_kg} kilograms${reserved ? ', reserved' : ''}">
       <div class="animal-media">
-        ${img(a.images.profile, `${a.name}, ${a.breed}`, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}
+        ${img(a.images.profile, `${a.name}, ${a.breed}`, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`, '', a.id)}
         <div class="media-shade"></div>
         <div class="media-tags">
           <div class="flex flex-col items-start gap-1.5">
             <button type="button" class="tag-id" data-action="open-passport" data-id="${a.id}" aria-label="Open digital passport for ${a.id}"><i data-lucide="qr-code"></i>${a.id}</button>
-            <button type="button" class="badge badge-glass spin-card-chip" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i>360° View</button>
+            <button type="button" class="badge badge-glass spin-card-chip" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i><span class="chip-360">360° View</span><span class="chip-soon">360° soon</span></button>
           </div>
           <div class="flex flex-col items-end gap-1.5 ac-flags">
             ${a.event_ready ? '<span class="badge badge-gold-solid"><i data-lucide="award"></i>Event Ready</span>' : ''}
@@ -1582,7 +1592,7 @@
         <div class="media-foot">
           <span class="weight-pill">${a.weight_kg}<small>kg verified</small></span>
           <span class="badge badge-glass ac-vet"><i data-lucide="shield-check"></i>Vet-cleared</span>
-          <button type="button" class="badge badge-glass spin-card-chip spin-mini" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i>360°</button>
+          <button type="button" class="badge badge-glass spin-card-chip spin-mini" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i><span class="chip-360">360°</span><span class="chip-soon">Soon</span></button>
         </div>
         ${reserved ? '<div class="reserved-ribbon"><span>Reserved</span></div>' : ''}
       </div>
@@ -2004,7 +2014,7 @@
         ? `<p class="gb-empty sm:col-span-2">No animals match${state.groupBuy.q ? ` “${esc(state.groupBuy.q)}”` : ''}. <button type="button" class="link-forest" data-action="gb-clear-filter">Clear filter</button></p>`
         : list.map((a) => `
       <button type="button" class="gb-option" role="radio" data-gb-animal="${a.id}" aria-checked="${a.id === state.groupBuy.animalId}">
-        <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id)}</span>
+        <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id, '', a.id)}</span>
         <span class="min-w-0 flex-1"><span class="block font-bold text-forest text-sm leading-tight truncate">${esc(a.name)}</span><span class="block text-xs text-ink-500 mt-0.5">${a.weight_kg}kg · ${money(a.price_ngn, 'font-semibold text-forest')}</span></span>
         <span class="gb-radio"></span>
       </button>`).join('');
@@ -2220,7 +2230,7 @@
       icons(box);
       return;
     }
-    box.innerHTML = `<div class="gb-sum-media">${img(n.a.images.profile, n.a.name, n.a.category === 'Rare Goats' ? 'goat' : 'ram', n.a.id)}</div>
+    box.innerHTML = `<div class="gb-sum-media">${img(n.a.images.profile, n.a.name, n.a.category === 'Rare Goats' ? 'goat' : 'ram', n.a.id, '', n.a.id)}</div>
       <div class="min-w-0 flex-1">
         <p class="gb-sum-tag">${esc(n.a.id)} · Your split</p>
         <p class="gb-sum-name">${esc(n.a.name)} <span>· ${n.a.weight_kg}kg</span></p>
@@ -2512,7 +2522,7 @@
     const live = splitLiveHtml(gb);
     openModal(`<div class="split-page">
       <div class="split-hero">
-        <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover')}</div>
+        <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover', a ? `${a.id}:drag` : '')}</div>
         <div class="min-w-0">
           <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · ${esc(gb.code)}</p>
           <h3 id="modal-title" class="font-display text-3xl sm:text-4xl text-white mt-2">${esc(gb.animal_name)}</h3>
@@ -4159,7 +4169,7 @@
       const reserved = a.status !== 'Available';
       return `<button type="button" class="card kiosk-card ${reserved ? 'is-reserved' : ''}" data-action="kiosk-open" data-id="${a.id}" ${reserved ? 'aria-disabled="true"' : ''}>
         <div class="animal-media">
-          ${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}
+          ${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`, '', a.id)}
           <div class="media-shade"></div>
           <div class="media-tags"><span class="tag-id !h-9 !text-sm">${a.id}</span>${a.event_ready ? '<span class="badge badge-gold-solid !h-8 !text-sm"><i data-lucide="award"></i>Event Ready</span>' : ''}</div>
           <div class="media-foot"><span class="weight-pill !text-[40px]">${a.weight_kg}<small>kg</small></span></div>
@@ -4261,6 +4271,8 @@
       if (kv.dataset.kview === 'spin') mountSpin(gal, a);
       else gal.innerHTML = img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`);
     });
+    // With 360° pictures on, an animal that has been filmed opens on its 360° view.
+    if (prefers360(a.id)) $('[data-kview="spin"]', body).click();
     const total = () => {
       const zone = st.handover === 'collect' ? zoneById('collect') : deliveryZone(form.delivery_zone.value);
       $('[data-kiosk-delivery]', form).innerHTML = st.handover === 'collect' ? '' : zone.pending ? 'Choose your LGA: delivery is calculated automatically.'
@@ -5111,7 +5123,7 @@
     const a = state.data.animals.find((x) => x.id === id);
     if (a) {
       return {
-        id, title: a.name, kind: a.category === 'Rare Goats' ? 'goat' : 'ram', image: a.images.face || a.images.profile, status: a.status,
+        id, title: a.name, kind: a.category === 'Rare Goats' ? 'goat' : 'ram', image: a.images.face || a.images.profile, status: a.status, spin: `${a.id}:drag`,
         facts: [['Breed', a.breed], ['Sex', a.sex], ['Born', fmtDate(a.passport.birth)], ['Live weight', `${a.weight_kg} kg`], ['Location', a.pen], ['Microchip', a.passport.microchip]],
         passport: a.passport, vet: a.vet,
       };
@@ -5156,7 +5168,7 @@
       <div class="bg-white">
         <div class="passport-section">
           <div class="flex gap-4 items-stretch">
-            <div class="w-32 h-32 rounded-2xl overflow-hidden shrink-0 bg-forest">${img(p.image, p.title, p.kind, p.id, 'w-full h-full object-cover')}</div>
+            <div class="w-32 h-32 rounded-2xl overflow-hidden shrink-0 bg-forest">${img(p.image, p.title, p.kind, p.id, 'w-full h-full object-cover', p.spin || '')}</div>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-sm flex-1 min-w-0">${p.facts.map(([k, v]) => `<div><dt class="text-[10.5px] uppercase tracking-[0.14em] text-ink-500 font-bold">${esc(k)}</dt><dd class="font-semibold text-forest">${esc(v)}</dd></div>`).join('')}</dl>
           </div>
         </div>
@@ -5250,9 +5262,233 @@
     if (!spinIndexPromise) {
       spinIndexPromise = fetch('assets/img/spin/index.json', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : {}))
-        .catch(() => ({}));
+        .catch(() => ({}))
+        .then((index) => { spinIndexLoaded = index; return index; });
     }
     return spinIndexPromise;
+  }
+
+  /* ================================================ 360° PICTURES ACROSS THE SITE
+     The header's Photos / 360° switch applies to every animal picture tagged with img(..., spin):
+     showroom and kiosk cards, Share-a-Ram, the split page and the passport. With 360° on, an
+     animal that has been filmed turns slowly in place: its sprite.webp (24 pictures in one small
+     image, written by tools/make_spin.py) is drawn on a canvas over the photo, cross-fading from
+     picture to picture, and only while it is on screen. An animal not filmed yet keeps its photo
+     with a "360° soon" badge. Moving the mouse across a picture turns it; big single pictures
+     (split page, passport) can be dragged round. Reduced motion holds the front view. */
+  let spinIndexLoaded = null;
+  const hasFootage = (id) => !!spinIndexLoaded?.[id]?.sprite;
+  const prefers360 = (id) => state.mediaView === '360' && hasFootage(id);
+  const spinThumbs = new Set();
+  const thumbOf = new WeakMap();
+  const spriteCache = new Map();
+  const SPIN_LAP_MS = 9000;
+
+  function setMediaView(view) {
+    if (view !== 'photo' && view !== '360') return;
+    state.mediaView = view;
+    try { localStorage.setItem('suprema.mediaView', view); } catch (e) { /* storage blocked: keep in memory */ }
+    syncMediaSwitch();
+    upgradeSpinSlots();
+    if (view === '360' && navigator.connection?.saveData) toast('360° pictures are on. They use about 250 KB per animal shown.', 'ok', 'rotate-3d');
+  }
+  function syncMediaSwitch() {
+    $$('[data-media]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.media === state.mediaView)));
+  }
+
+  function loadSprite(url) {
+    if (!spriteCache.has(url)) {
+      spriteCache.set(url, new Promise((resolve, reject) => {
+        const im = new Image();
+        im.decoding = 'async';
+        im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => resolve(im));
+        im.onerror = () => { spriteCache.delete(url); reject(new Error('sprite failed ' + url)); };
+        im.src = url;
+      }));
+    }
+    return spriteCache.get(url);
+  }
+
+  // The tile nearest the frame that shows the animal's face.
+  function frontTile(entry) {
+    const picks = entry.sprite.frames || [];
+    const front = Number(entry.front_frame) || 0;
+    let best = 0;
+    picks.forEach((f, i) => { if (Math.abs(f - front) < Math.abs(picks[best] - front)) best = i; });
+    return best;
+  }
+
+  const thumbSeen = 'IntersectionObserver' in window
+    ? new IntersectionObserver((entries) => entries.forEach((e) => { const t = thumbOf.get(e.target); if (t) { t.visible = e.isIntersecting; if (t.visible) kickSpinLoop(); } }), { rootMargin: '120px' })
+    : null;
+  const thumbSize = 'ResizeObserver' in window
+    ? new ResizeObserver((entries) => entries.forEach((e) => { const t = thumbOf.get(e.target); if (t) { t.w = e.contentRect.width; t.h = e.contentRect.height; drawThumb(t); } }))
+    : null;
+
+  /* Every tagged picture whose layer doesn't match the switch gets one: a turning canvas, a
+     "360° soon" badge, or (on Photos) nothing. Runs after any render (see watchSpinSlots). */
+  async function upgradeSpinSlots() {
+    spinThumbs.forEach((t) => { if (!t.canvas.isConnected) detachThumb(t); });
+    const mode = state.mediaView;
+    const els = $$('[data-spin]').filter((el) => el.dataset.spinMode !== mode);
+    if (!els.length) return;
+    const index = mode === '360' ? await loadSpinIndex() : {};
+    els.forEach((el) => {
+      const host = el.parentElement;
+      if (!el.isConnected || !host || el.dataset.spinMode === state.mediaView) return;
+      el.dataset.spinMode = state.mediaView;
+      $$(':scope > .spin-layer', host).forEach((layer) => { const t = thumbOf.get($('canvas', layer)); if (t) detachThumb(t); layer.remove(); });
+      host.classList.remove('has-spin', 'spin-soon-host', 'spin-live-host');
+      if (state.mediaView !== '360') return;
+      const entry = index[el.dataset.spin];
+      const layer = document.createElement('span');
+      layer.className = 'spin-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      host.classList.add('has-spin');
+      if (entry?.sprite) {
+        layer.innerHTML = '<canvas class="spin-thumb"></canvas>';
+        el.after(layer);
+        host.classList.add('spin-live-host');
+        attachThumb(host, layer, entry, el.hasAttribute('data-spin-drag'));
+      } else {
+        layer.innerHTML = '<span class="spin-soon"><i data-lucide="rotate-3d"></i><span>360° soon</span></span>';
+        el.after(layer);
+        host.classList.add('spin-soon-host');
+        icons(layer);
+      }
+    });
+  }
+
+  function attachThumb(host, layer, entry, drag) {
+    const canvas = $('canvas', layer);
+    const sp = entry.sprite;
+    const t = { host, canvas, entry, sp, img: null, pos: frontTile(entry), dir: 1, last: 0, hover: null, holdUntil: 0, visible: !thumbSeen, w: 0, h: 0, off: [] };
+    t.full = (Number(entry.arc) || 360) >= 360;
+    thumbOf.set(canvas, t);
+    spinThumbs.add(t);
+    thumbSeen?.observe(canvas);
+    thumbSize?.observe(canvas);
+    const on = (type, fn, opts) => { host.addEventListener(type, fn, opts); t.off.push(() => host.removeEventListener(type, fn, opts)); };
+    // Laptops: the mouse's place across the picture picks the angle.
+    on('pointermove', (e) => { if (e.pointerType === 'mouse' && !t.drag) { const r = host.getBoundingClientRect(); t.hover = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); kickSpinLoop(); } });
+    on('pointerleave', () => { t.hover = null; t.holdUntil = performance.now() + 600; });
+    if (drag) {
+      host.classList.add('spin-drag');
+      on('pointerdown', (e) => { if (e.button) return; t.drag = { x: e.clientX, y: e.clientY, pos: t.pos, moved: false, id: e.pointerId }; });
+      on('pointermove', (e) => {
+        const d = t.drag;
+        if (!d || e.pointerId !== d.id) return;
+        const dx = e.clientX - d.x;
+        // Only a mostly sideways move turns the animal; an up-down swipe is left to scroll the page.
+        if (!d.moved && (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y) * 1.2)) return;
+        if (!d.moved) { d.moved = true; try { host.setPointerCapture(d.id); } catch (err) { /* released */ } }
+        const width = host.getBoundingClientRect().width || 1;
+        t.pos = d.pos - dx / width * sp.tiles;
+        if (!t.full) t.pos = Math.min(sp.tiles - 1, Math.max(0, t.pos));
+        t.holdUntil = performance.now() + 1500;
+        drawThumb(t);
+      });
+      const end = (e) => { if (t.drag && e.pointerId === t.drag.id) { t.dragged = e.type === 'pointerup' && t.drag.moved; t.drag = null; t.holdUntil = performance.now() + 1500; } };
+      on('pointerup', end); on('pointercancel', end);
+      // A drag ends in a click; it turned the animal, so it must not also open the photo zoom.
+      on('click', (e) => { if (t.dragged) { t.dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    }
+    loadSprite(entry.path + sp.file).then((im) => { t.img = im; drawThumb(t); kickSpinLoop(); })
+      .catch(() => { detachThumb(t); layer.remove(); host.classList.remove('has-spin', 'spin-live-host'); });
+  }
+  function detachThumb(t) {
+    t.off.forEach((fn) => fn());
+    t.off = [];
+    thumbSeen?.unobserve(t.canvas);
+    thumbSize?.unobserve(t.canvas);
+    spinThumbs.delete(t);
+  }
+
+  function drawThumb(t) {
+    if (!t.img || !t.canvas.isConnected) return;
+    const w = t.w || t.canvas.clientWidth;
+    const h = t.h || t.canvas.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(w * dpr);
+    const H = Math.round(h * dpr);
+    const c = t.canvas;
+    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = c.getContext('2d');
+    const { tiles, cols, tile_w: tw, tile_h: th } = t.sp;
+    const i0 = Math.floor(t.pos);
+    const f = t.pos - i0;
+    const a = ((i0 % tiles) + tiles) % tiles;
+    const b = t.full ? (a + 1) % tiles : Math.min(tiles - 1, a + 1);
+    // Landscape footage fills the picture; a portrait clip in a wide picture is shown whole on the
+    // studio green, so horns and hooves are never cut off.
+    const whole = th > tw && W / H > (tw / th) * 1.15;
+    const s = whole ? Math.min(W / tw, H / th) : Math.max(W / tw, H / th);
+    const dw = tw * s;
+    const dh = th * s;
+    const dx = (W - dw) / 2;
+    const dy = (H - dh) / 2;
+    g.globalAlpha = 1;
+    if (whole) { g.fillStyle = '#0D2B1D'; g.fillRect(0, 0, W, H); }
+    g.drawImage(t.img, (a % cols) * tw, Math.floor(a / cols) * th, tw, th, dx, dy, dw, dh);
+    if (f > 0.02 && b !== a) {
+      g.globalAlpha = f;
+      g.drawImage(t.img, (b % cols) * tw, Math.floor(b / cols) * th, tw, th, dx, dy, dw, dh);
+      g.globalAlpha = 1;
+    }
+  }
+
+  let spinRaf = 0;
+  function kickSpinLoop() { if (!spinRaf && spinThumbs.size) spinRaf = requestAnimationFrame(spinLoop); }
+  function spinLoop(now) {
+    spinRaf = 0;
+    if (document.hidden) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const covered = document.body.classList.contains('has-overlay') || document.body.classList.contains('lb-open');
+    let running = false;
+    spinThumbs.forEach((t) => {
+      if (!t.canvas.isConnected) { detachThumb(t); return; }
+      if (!t.visible || !t.img || !(t.w || t.canvas.clientWidth)) return;
+      // Hidden behind the window: no drawing, but keep the loop alive to resume once it closes.
+      if (covered && !t.canvas.closest('#modal, #drawer')) { running = true; t.last = 0; return; }
+      const dt = t.last ? Math.min(100, now - t.last) : 16;
+      t.last = now;
+      const n = t.sp.tiles;
+      const before = t.pos;
+      if (t.hover != null) {
+        // Glide toward the angle under the mouse.
+        const target = t.hover * (t.full ? n : n - 1);
+        let d = target - t.pos;
+        if (t.full) { d = ((d % n) + n + n / 2) % n - n / 2; }
+        t.pos += d * Math.min(1, dt / 90);
+        running = running || Math.abs(d) > 0.01;
+      } else if (!t.drag && !still && now > t.holdUntil) {
+        const step = dt * n / SPIN_LAP_MS;
+        if (t.full) t.pos = (t.pos + step) % n;
+        else {
+          // A partial lap sweeps back and forth instead of jumping.
+          t.pos += step * t.dir;
+          if (t.pos >= n - 1) { t.pos = n - 1; t.dir = -1; }
+          if (t.pos <= 0) { t.pos = 0; t.dir = 1; }
+        }
+        running = true;
+      } else if (now <= t.holdUntil) running = true;
+      if (t.pos !== before) drawThumb(t);
+    });
+    if (running) spinRaf = requestAnimationFrame(spinLoop);
+    else spinThumbs.forEach((t) => { t.last = 0; });
+  }
+  document.addEventListener('visibilitychange', () => { spinThumbs.forEach((t) => { t.last = 0; }); if (!document.hidden) kickSpinLoop(); });
+
+  /* Renders replace markup all over the page; one observer catches new tagged pictures. */
+  function watchSpinSlots() {
+    let queued = false;
+    new MutationObserver((records) => {
+      if (queued || !records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && !n.classList?.contains('spin-layer')))) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; upgradeSpinSlots(); });
+    }).observe(document.body, { childList: true, subtree: true });
+    upgradeSpinSlots();
   }
 
   function disposeSpin() {
@@ -6131,6 +6367,9 @@
       if (tabBtn) { navigate('storefront', tabBtn.dataset.tabBtn); return; }
       const cur = t.closest('[data-currency]');
       if (cur) { setCurrency(cur.dataset.currency); return; }
+      const mediaBtn = t.closest('[data-media]');
+      // On phones only the 360° button shows, and it toggles.
+      if (mediaBtn) { const alone = !$('[data-media="photo"]').offsetParent; setMediaView(alone && mediaBtn.dataset.media === state.mediaView ? 'photo' : mediaBtn.dataset.media); return; }
       const filter = t.closest('[data-filter]');
       if (filter) { state.filters[filter.closest('[data-filter-group]').dataset.filterGroup] = filter.dataset.filter; renderShowroom(); return; }
       const kf = t.closest('[data-kiosk-filter]');
@@ -6211,7 +6450,7 @@
       if (!act) return;
       const id = act.dataset.id;
       switch (act.dataset.action) {
-        case 'open-animal': openAnimal(id); break;
+        case 'open-animal': openAnimal(id, prefers360(id) ? 'spin' : undefined); break;
         case 'split-open': openSplitPage(act.dataset.code); break;
         case 'split-back': if (!openSplitPage(state.splitView?.code, state.splitView?.payload)) closeModal(); break;
         case 'split-pay': openSharePayment(Number(act.dataset.share)); break;
@@ -6443,6 +6682,8 @@
       $('#hero-herd').textContent = meta().herd.total;
       $$('[data-currency]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.currency === state.currency)));
       bindEvents();
+      syncMediaSwitch();
+      watchSpinSlots();
       renderCamStatic();
       renderRaisePage();
       renderAbout();

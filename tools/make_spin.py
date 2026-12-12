@@ -4,13 +4,16 @@
     python tools/make_spin.py SUP-014 walkaround.mp4 --frames 48 --front-frame 3 --reverse
     python tools/make_spin.py SUP-029 partial.mp4 --frames 30 --front-frame 12 --arc 240 --reverse
     python tools/make_spin.py SUP-014 --remove
+    python tools/make_spin.py SUP-014 --sprite-only      # rebuild the small turning picture from existing frames
 
 A clip that covers less than a full lap (--arc 240) sweeps back and forth instead of jumping
 from the last frame to the first. Portrait clips are shown whole (letterboxed on the dark
 studio background) so horns and hooves are never cropped; --fit overrides that.
 
 Once an animal has a frame set, its "360° View" tab shows the real footage (drag to
-scrub through the photos) instead of the illustrative 3D digital twin.
+scrub through the photos) instead of the illustrative 3D digital twin. The same run writes
+sprite.webp: 24 evenly spaced frames in one small image, which turns slowly wherever the
+animal's picture appears on the site when the header's Photos / 360° switch is on 360°.
 
 How to film (about 20 seconds per animal):
   * Landscape, phone at the animal's shoulder height, about 2 m away.
@@ -77,6 +80,44 @@ def video_size(video: Path) -> tuple[int, int]:
     return (h, w) if rot % 180 == 90 else (w, h)
 
 
+SPRITE_TILES = 24      # pictures in the small turning image (every 15° on a full lap)
+SPRITE_COLS = 6
+SPRITE_TILE_W = 400    # px on the longer side; sharp on phone cards, about 250 KB in all as WebP
+
+
+def build_sprite(out_dir: Path, tiles: int = SPRITE_TILES, tile_w: int = SPRITE_TILE_W) -> dict:
+    """Write sprite.webp: evenly spaced frames of the set, in filming order, in one grid image.
+    Cards and thumbnails draw one tile at a time, so a grid of animals costs one request each."""
+    # By number, not name: frame_100.jpg comes after frame_99.jpg.
+    frames = sorted(out_dir.glob("frame_*.jpg"), key=lambda f: int(f.stem.split("_")[-1]))
+    if len(frames) < 2:
+        raise ValueError(f"no frame set in {out_dir}")
+    tiles = min(tiles, len(frames))
+    picks = [i * len(frames) // tiles for i in range(tiles)]
+    cols = min(SPRITE_COLS, tiles)
+    rows = -(-tiles // cols)
+    tmp = out_dir.with_name(f".{out_dir.name}.sprite")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir(parents=True)
+    try:
+        for n, i in enumerate(picks):
+            shutil.copyfile(frames[i], tmp / f"t_{n:02d}.jpg")
+        sprite = out_dir / "sprite.webp"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-start_number", "0", "-i", str(tmp / "t_%02d.jpg"),
+                        # The longer side is tile_w, so portrait clips stay as light as landscape ones.
+                        "-vf", f"scale='if(gte(iw,ih),{tile_w},-2)':'if(gte(iw,ih),-2,{tile_w})',tile={cols}x{rows}",
+                        "-frames:v", "1",
+                        "-c:v", "libwebp", "-quality", "72", str(sprite)], check=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                          "-of", "csv=p=0", str(sprite)], capture_output=True, text=True, check=True).stdout.strip()
+    width, height = (int(v) for v in out.split(",")[:2])
+    return {"file": sprite.name, "tiles": tiles, "cols": cols, "rows": rows,
+            "tile_w": width // cols, "tile_h": height // rows, "frames": picks}
+
+
 def web_path(out_dir: Path) -> str:
     """URL of the frame folder relative to public/, as the web app requests it."""
     try:
@@ -105,6 +146,8 @@ def main() -> int:
     parser.add_argument("--width", type=int, default=960, help="longest side of each frame in px (default 960)")
     parser.add_argument("--dest", type=Path, default=SPIN_DIR, help="spin folder (default public/assets/img/spin)")
     parser.add_argument("--remove", action="store_true", help="remove this animal's frame set")
+    parser.add_argument("--sprite-only", action="store_true",
+                        help="rebuild only the small turning picture (sprite.webp) from the existing frames")
     args = parser.parse_args()
 
     animal_id = args.animal_id.strip().upper()
@@ -120,8 +163,17 @@ def main() -> int:
         print(f"Removed 360-degree footage for {animal_id}.")
         return 0
 
+    if args.sprite_only:
+        if animal_id not in index or not out_dir.is_dir():
+            parser.error(f"{animal_id} has no frame set yet; give its walk-around video instead")
+        index[animal_id]["sprite"] = build_sprite(out_dir)
+        save_index(index_path, index)
+        size_kb = (out_dir / "sprite.webp").stat().st_size / 1024
+        print(f"{animal_id}: sprite.webp, {index[animal_id]['sprite']['tiles']} pictures ({size_kb:.0f} KB)")
+        return 0
+
     if not args.video:
-        parser.error("video is required unless --remove is given")
+        parser.error("video is required unless --remove or --sprite-only is given")
     video = Path(args.video)
     if not video.is_file():
         parser.error(f"video not found: {video}")
@@ -192,6 +244,7 @@ def main() -> int:
             parser.error("--keyframes must look like 90:12,180:27")
         frames_kf = {0.0: index[animal_id]["front_frame"], **{deg: frame for deg, frame in pairs}}
         index[animal_id]["keyframes"] = [[deg, int(frame)] for deg, frame in sorted(frames_kf.items())]
+    index[animal_id]["sprite"] = build_sprite(out_dir)
     if args.badge:
         index[animal_id]["badge"] = args.badge
     if args.label:
@@ -199,7 +252,8 @@ def main() -> int:
     save_index(index_path, index)
     size_mb = sum(p.stat().st_size for p in produced) / 1e6
     print(f"{animal_id}: {len(produced)} frames ({size_mb:.1f} MB) in {out_dir}")
-    print("Reload the page: the 360 View tab now shows the real footage.")
+    print("Reload the page: the 360 View tab now shows the real footage, and with the header switch on")
+    print("360°, the animal turns in every picture of it on the site.")
     return 0
 
 

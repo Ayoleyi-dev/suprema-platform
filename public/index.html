@@ -82,11 +82,11 @@
 
   <!-- ================================================================ HEADER -->
   <header id="site-header" class="sticky top-0 z-40 bg-forest text-ivory shadow-[0_1px_0_rgba(200,155,60,.25)]">
-    <div class="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-8 flex flex-wrap xl:flex-nowrap items-center gap-x-4 sm:gap-x-6 gap-y-2 sm:gap-y-3 py-2 sm:py-3 xl:min-h-[76px] xl:py-0">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-8 flex flex-wrap xl:flex-nowrap items-center gap-x-3 sm:gap-x-6 gap-y-2 sm:gap-y-3 py-2 sm:py-3 xl:min-h-[76px] xl:py-0">
       <a href="#/storefront/showroom" class="flex items-center gap-2.5 sm:gap-3 shrink-0 min-w-0 group" aria-label="Suprema home">
         <img src="assets/img/suprema-crest.png" alt="" width="40" height="40" class="brand-crest w-8 h-8 sm:w-10 sm:h-10 transition-transform duration-500 group-hover:rotate-[8deg]">
         <span class="leading-none">
-          <span class="block font-display text-[17px] sm:text-[22px] tracking-[0.26em] sm:tracking-[0.34em] font-semibold">SUPREMA</span>
+          <span class="brand-word block font-display text-[17px] sm:text-[22px] tracking-[0.26em] sm:tracking-[0.34em] font-semibold">SUPREMA</span>
           <span class="block mt-1 sm:mt-1.5 text-[7.5px] sm:text-[9.5px] md:text-[11px] tracking-[0.12em] sm:tracking-[0.24em] uppercase text-gold-300 whitespace-nowrap">Genetics • Livestock • Sports</span>
         </span>
       </a>
@@ -99,7 +99,11 @@
         </div>
       </nav>
 
-      <div class="ml-auto xl:ml-0 flex items-center gap-3">
+      <div class="ml-auto xl:ml-0 flex items-center gap-2 sm:gap-3">
+        <div class="currency-switch media-switch" role="radiogroup" aria-label="Animal pictures">
+          <button type="button" role="radio" data-media="photo" aria-checked="false" aria-label="Photos" title="Photos"><i data-lucide="image"></i><span class="hidden 2xl:inline">Photos</span></button>
+          <button type="button" role="radio" data-media="360" aria-checked="false" aria-label="360° pictures" title="360° pictures: filmed animals turn"><i data-lucide="rotate-3d"></i><span>360°</span></button>
+        </div>
         <div class="currency-switch" role="radiogroup" aria-label="Display currency">
           <button type="button" role="radio" data-currency="NGN" aria-label="Nigerian naira"><span class="hidden sm:inline">NGN (₦)</span><span class="sm:hidden">₦</span></button>
           <button type="button" role="radio" data-currency="GBP" aria-label="British pound"><span class="hidden sm:inline">GBP (£)</span><span class="sm:hidden">£</span></button>

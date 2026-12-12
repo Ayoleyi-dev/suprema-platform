@@ -583,11 +583,11 @@ body.has-overlay { overflow: hidden; }
 #modal-title:focus { outline: none; }
 
 /* ------------------------------------------------------------ 360° viewer */
-.view-tabs { grid-template-columns: repeat(4, 1fr); }
+.view-tabs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; }
 .view-tabs button { font-size: 12.5px; gap: 6px; padding: 0 6px; }
-@media (max-width: 520px) { .view-tabs { grid-template-columns: repeat(2, 1fr); } }
-.spin-card-chip { cursor: pointer; height: 28px; }
-.spin-card-chip:hover { background: var(--gold); color: var(--forest); }
+@media (max-width: 520px) { .view-tabs { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; } }
+.spin-card-chip { height: 28px; }
+.spin-loading.is-error { padding: 0 20px; text-align: center; }
 .spin-viewer { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: grab; outline: none;
   background: radial-gradient(80% 70% at 50% 42%, #0D2B1D 0%, #0B2419 46%, #071A11 100%); }
 .spin-viewer::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 30% at 50% 78%, rgba(200,155,60,.10), transparent 70%), radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0,0,0,.45) 100%); }
@@ -1616,39 +1616,6 @@ body.has-overlay { overflow: hidden; }
   .modal-panel:has(#gallery-main) .gallery-main { width: 100%; max-height: 42dvh; }
   .modal-panel:has(#gallery-main) .sheet-cta { position: sticky; bottom: 0; z-index: 4; margin: 0 -4px -6px; padding: 14px 4px 12px;
     background: linear-gradient(to top, #fff 74%, rgba(255,255,255,0)); }
-}
-
-/* ------------------------------------------------ 360° pictures across the site
-   The header's Photos / 360° switch; filmed animals turn on a canvas over their photo, the rest
-   show "360° soon" (cards say it on their own 360° chip). */
-.media-switch button { display: inline-flex; align-items: center; gap: 6px; }
-.media-switch svg { width: 15px; height: 15px; flex: none; }
-.has-spin:not(.absolute) { position: relative; }
-.spin-layer { position: absolute; inset: 0; pointer-events: none; container-type: size; }
-.spin-thumb { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.spin-drag { touch-action: pan-y; cursor: grab; }
-.spin-drag:active { cursor: grabbing; }
-.spin-soon { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 99px;
-  background: rgba(7,25,15,.72); color: var(--gold-300); font-size: 11px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; backdrop-filter: blur(4px); }
-.spin-soon svg { width: 13px; height: 13px; flex: none; }
-@container (max-width: 150px) {
-  .spin-soon { right: 4px; bottom: 4px; height: 20px; padding: 0 5px; }
-  .spin-soon > span { display: none; }
-}
-.chip-soon { display: none; }
-.animal-card .spin-soon-host .spin-soon, .animal-card .spin-soon-host .chip-360 { display: none; }
-.animal-card .spin-soon-host .chip-soon { display: inline; }
-.kiosk-card .spin-soon { right: 14px; bottom: 14px; height: 32px; padding: 0 12px; font-size: 13px; }
-@media print { .spin-layer { display: none !important; } }
-/* Phones: one 360° button that toggles, so the switch fits beside the logo and ₦ £ $. */
-@media (max-width: 640px) {
-  .media-switch [data-media="photo"] { display: none; }
-  .media-switch [data-media="360"] { padding: 0 9px; }
-  .media-switch [data-media="360"] > span { display: none; }
-}
-@media (max-width: 380px) {
-  .brand-word { letter-spacing: .2em !important; }
-  .currency-switch button { padding: 0 8px; }
 }
 
 /* Finger-sized controls and readable labels on touch tablets. */

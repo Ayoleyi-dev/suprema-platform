@@ -233,11 +233,6 @@
     lastFocus: null,
   };
   if (!['NGN', 'GBP', 'USD'].includes(state.currency)) state.currency = 'NGN';
-  // Photos or 360° animal pictures across the site (header switch); Data Saver and reduced motion start on photos.
-  state.mediaView = (() => {
-    try { const v = localStorage.getItem('suprema.mediaView'); if (v === 'photo' || v === '360') return v; } catch (e) { /* storage blocked */ }
-    return navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'photo' : '360';
-  })();
 
   /* ----------------------------------------------------------- currency */
   const rates = () => (state.data?.meta?.currency?.rates) || SEED.meta.currency.rates;
@@ -1030,13 +1025,9 @@
     </svg>`;
   }
 
-  /* `spin` (an animal ID) marks a picture that turns in 360° when the header switch is on 360°;
-     `spin:drag` also lets a single big picture be dragged round. See upgradeSpinSlots. */
-  function img(src, alt, kind, label, cls = '', spin = '') {
-    const [spinId, spinOpt] = String(spin || '').split(':');
-    const spinAttr = spinId ? ` data-spin="${esc(spinId)}"${spinOpt === 'drag' ? ' data-spin-drag' : ''}` : '';
-    if (!src) return `<div class="img-fallback ${cls}" role="img" aria-label="${esc(alt)}"${spinAttr}>${artSVG(kind, label)}</div>`;
-    return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" class="${cls}" data-fallback="${kind}" data-label="${esc(label)}"${spinAttr}>`;
+  function img(src, alt, kind, label, cls = '') {
+    if (!src) return `<div class="img-fallback ${cls}" role="img" aria-label="${esc(alt)}">${artSVG(kind, label)}</div>`;
+    return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" class="${cls}" data-fallback="${kind}" data-label="${esc(label)}">`;
   }
 
   window.SupremaImageFallback = function (el) {
@@ -1062,7 +1053,6 @@
     div.supremaPhoto = photo;
     div.className = (el.className || '') + ' img-fallback';
     if (el.id) div.id = el.id;
-    ['spin', 'spinDrag', 'spinMode'].forEach((k) => { if (k in el.dataset) div.dataset[k] = el.dataset[k]; });
     div.setAttribute('role', 'img');
     div.setAttribute('aria-label', el.alt || 'Suprema');
     const alt = el.alt || '';
@@ -1577,12 +1567,12 @@
     const reserved = a.status !== 'Available';
     return `<article class="card animal-card" data-action="open-animal" data-id="${a.id}" tabindex="0" role="button" aria-label="${esc(a.name)}, ${a.weight_kg} kilograms${reserved ? ', reserved' : ''}">
       <div class="animal-media">
-        ${img(a.images.profile, `${a.name}, ${a.breed}`, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`, '', a.id)}
+        ${img(a.images.profile, `${a.name}, ${a.breed}`, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}
         <div class="media-shade"></div>
         <div class="media-tags">
           <div class="flex flex-col items-start gap-1.5">
             <button type="button" class="tag-id" data-action="open-passport" data-id="${a.id}" aria-label="Open digital passport for ${a.id}"><i data-lucide="qr-code"></i>${a.id}</button>
-            <button type="button" class="badge badge-glass spin-card-chip" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i><span class="chip-360">360° View</span><span class="chip-soon">360° soon</span></button>
+            ${has360(a.id) ? '<span class="badge badge-glass spin-card-chip" title="This animal has a 360° view: expand the photo, then tap 360°"><i data-lucide="rotate-3d"></i>360° View</span>' : ''}
           </div>
           <div class="flex flex-col items-end gap-1.5 ac-flags">
             ${a.event_ready ? '<span class="badge badge-gold-solid"><i data-lucide="award"></i>Event Ready</span>' : ''}
@@ -1592,7 +1582,7 @@
         <div class="media-foot">
           <span class="weight-pill">${a.weight_kg}<small>kg verified</small></span>
           <span class="badge badge-glass ac-vet"><i data-lucide="shield-check"></i>Vet-cleared</span>
-          <button type="button" class="badge badge-glass spin-card-chip spin-mini" data-action="open-animal-360" data-id="${a.id}" aria-label="Open the 360° view of ${a.id}"><i data-lucide="rotate-3d"></i><span class="chip-360">360°</span><span class="chip-soon">Soon</span></button>
+          ${has360(a.id) ? '<span class="badge badge-glass spin-card-chip spin-mini" title="This animal has a 360° view"><i data-lucide="rotate-3d"></i>360°</span>' : ''}
         </div>
         ${reserved ? '<div class="reserved-ribbon"><span>Reserved</span></div>' : ''}
       </div>
@@ -1806,7 +1796,7 @@
             <button type="button" role="tab" data-view="profile" aria-selected="true"><i data-lucide="image"></i>Full Profile</button>
             <button type="button" role="tab" data-view="face" aria-selected="false"><i data-lucide="scan-face"></i>Face &amp; Horns</button>
             <button type="button" role="tab" data-view="scale" aria-selected="false"><i data-lucide="scale"></i>Scale Proof</button>
-            <button type="button" role="tab" data-view="spin" aria-selected="false"><i data-lucide="rotate-3d"></i>360° View</button>
+            ${has360(a.id) ? '<button type="button" role="tab" data-view="spin" aria-selected="false"><i data-lucide="rotate-3d"></i>360° View</button>' : ''}
           </div>
           <dl class="fact-grid mt-5">${facts.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
           <div class="mt-4 p-4 rounded-2xl bg-white border border-ivory-300 flex flex-wrap items-center gap-4">
@@ -1869,7 +1859,8 @@
       const lcd = $('[data-count-to]', main);
       if (lcd) countUp(lcd);
     }));
-    if (initialView === 'spin') $('.view-tabs [data-view="spin"]', body).click();
+    if (initialView === 'spin' && has360(a.id)) $('.view-tabs [data-view="spin"]', body).click();
+    else preload360(a.id);
 
     const form = $('#checkout-form', body);
     if (!form) return;
@@ -2014,7 +2005,7 @@
         ? `<p class="gb-empty sm:col-span-2">No animals match${state.groupBuy.q ? ` “${esc(state.groupBuy.q)}”` : ''}. <button type="button" class="link-forest" data-action="gb-clear-filter">Clear filter</button></p>`
         : list.map((a) => `
       <button type="button" class="gb-option" role="radio" data-gb-animal="${a.id}" aria-checked="${a.id === state.groupBuy.animalId}">
-        <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id, '', a.id)}</span>
+        <span class="gb-thumb">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id)}</span>
         <span class="min-w-0 flex-1"><span class="block font-bold text-forest text-sm leading-tight truncate">${esc(a.name)}</span><span class="block text-xs text-ink-500 mt-0.5">${a.weight_kg}kg · ${money(a.price_ngn, 'font-semibold text-forest')}</span></span>
         <span class="gb-radio"></span>
       </button>`).join('');
@@ -2230,7 +2221,7 @@
       icons(box);
       return;
     }
-    box.innerHTML = `<div class="gb-sum-media">${img(n.a.images.profile, n.a.name, n.a.category === 'Rare Goats' ? 'goat' : 'ram', n.a.id, '', n.a.id)}</div>
+    box.innerHTML = `<div class="gb-sum-media">${img(n.a.images.profile, n.a.name, n.a.category === 'Rare Goats' ? 'goat' : 'ram', n.a.id)}</div>
       <div class="min-w-0 flex-1">
         <p class="gb-sum-tag">${esc(n.a.id)} · Your split</p>
         <p class="gb-sum-name">${esc(n.a.name)} <span>· ${n.a.weight_kg}kg</span></p>
@@ -2522,7 +2513,7 @@
     const live = splitLiveHtml(gb);
     openModal(`<div class="split-page">
       <div class="split-hero">
-        <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover', a ? `${a.id}:drag` : '')}</div>
+        <div class="split-media">${img(a?.images?.profile, gb.animal_name, a?.category === 'Rare Goats' ? 'goat' : 'ram', gb.animal_id, 'w-full h-full object-cover')}</div>
         <div class="min-w-0">
           <p class="eyebrow text-gold-300"><span class="eyebrow-line"></span>Share-a-Ram · ${esc(gb.code)}</p>
           <h3 id="modal-title" class="font-display text-3xl sm:text-4xl text-white mt-2">${esc(gb.animal_name)}</h3>
@@ -4169,7 +4160,7 @@
       const reserved = a.status !== 'Available';
       return `<button type="button" class="card kiosk-card ${reserved ? 'is-reserved' : ''}" data-action="kiosk-open" data-id="${a.id}" ${reserved ? 'aria-disabled="true"' : ''}>
         <div class="animal-media">
-          ${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`, '', a.id)}
+          ${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}
           <div class="media-shade"></div>
           <div class="media-tags"><span class="tag-id !h-9 !text-sm">${a.id}</span>${a.event_ready ? '<span class="badge badge-gold-solid !h-8 !text-sm"><i data-lucide="award"></i>Event Ready</span>' : ''}</div>
           <div class="media-foot"><span class="weight-pill !text-[40px]">${a.weight_kg}<small>kg</small></span></div>
@@ -4202,7 +4193,7 @@
       <div class="grid md:grid-cols-[1fr_1.15fr] kiosk-sheet">
         <div class="p-5 sm:p-7 bg-ivory lg:rounded-l-[32px]">
           <div class="gallery-main" id="kiosk-gallery">${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`)}</div>
-          <div class="seg seg-pill w-full grid grid-cols-2 mt-3" role="radiogroup" aria-label="View">
+          <div class="seg seg-pill w-full grid grid-cols-2 mt-3" role="radiogroup" aria-label="View"${has360(a.id) ? '' : ' hidden'}>
             <button type="button" role="radio" data-kview="photo" aria-checked="true" class="justify-center !h-12 !text-base"><i data-lucide="image"></i>Photo</button>
             <button type="button" role="radio" data-kview="spin" aria-checked="false" class="justify-center !h-12 !text-base"><i data-lucide="rotate-3d"></i>360° View</button>
           </div>
@@ -4262,6 +4253,7 @@
         </form>
       </div>`, { size: 'kiosk' });
     const form = $('#kiosk-form', body);
+    preload360(a.id);
     $('[data-kview]', body).parentElement.addEventListener('click', (e) => {
       const kv = e.target.closest('[data-kview]');
       if (!kv || kv.getAttribute('aria-checked') === 'true') return;
@@ -4271,8 +4263,6 @@
       if (kv.dataset.kview === 'spin') mountSpin(gal, a);
       else gal.innerHTML = img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', `${a.id} · ${a.name}`);
     });
-    // With 360° pictures on, an animal that has been filmed opens on its 360° view.
-    if (prefers360(a.id)) $('[data-kview="spin"]', body).click();
     const total = () => {
       const zone = st.handover === 'collect' ? zoneById('collect') : deliveryZone(form.delivery_zone.value);
       $('[data-kiosk-delivery]', form).innerHTML = st.handover === 'collect' ? '' : zone.pending ? 'Choose your LGA: delivery is calculated automatically.'
@@ -5123,7 +5113,7 @@
     const a = state.data.animals.find((x) => x.id === id);
     if (a) {
       return {
-        id, title: a.name, kind: a.category === 'Rare Goats' ? 'goat' : 'ram', image: a.images.face || a.images.profile, status: a.status, spin: `${a.id}:drag`,
+        id, title: a.name, kind: a.category === 'Rare Goats' ? 'goat' : 'ram', image: a.images.face || a.images.profile, status: a.status,
         facts: [['Breed', a.breed], ['Sex', a.sex], ['Born', fmtDate(a.passport.birth)], ['Live weight', `${a.weight_kg} kg`], ['Location', a.pen], ['Microchip', a.passport.microchip]],
         passport: a.passport, vet: a.vet,
       };
@@ -5168,7 +5158,7 @@
       <div class="bg-white">
         <div class="passport-section">
           <div class="flex gap-4 items-stretch">
-            <div class="w-32 h-32 rounded-2xl overflow-hidden shrink-0 bg-forest">${img(p.image, p.title, p.kind, p.id, 'w-full h-full object-cover', p.spin || '')}</div>
+            <div class="w-32 h-32 rounded-2xl overflow-hidden shrink-0 bg-forest">${img(p.image, p.title, p.kind, p.id, 'w-full h-full object-cover')}</div>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-sm flex-1 min-w-0">${p.facts.map(([k, v]) => `<div><dt class="text-[10.5px] uppercase tracking-[0.14em] text-ink-500 font-bold">${esc(k)}</dt><dd class="font-semibold text-forest">${esc(v)}</dd></div>`).join('')}</dl>
           </div>
         </div>
@@ -5211,24 +5201,19 @@
         <ul class="mt-5 divide-y divide-ivory-300 text-sm">${meta().image_credits.map((c) => `
           <li class="py-3 flex flex-wrap gap-x-3 gap-y-1 justify-between"><span><span class="font-semibold text-forest">${esc(c.title)}</span> by ${esc(c.author)} <span class="text-ink-500">(${esc(c.files)})</span></span>
           ${c.source ? `<a class="text-gold-700 font-semibold underline underline-offset-2" href="${esc(c.source)}" target="_blank" rel="noopener">${esc(c.license)}</a>` : `<span class="text-gold-700 font-semibold">${esc(c.license)}</span>`}</li>`).join('')}</ul>
-        <p class="text-xs text-ink-500 mt-4">Fonts: Playfair Display &amp; Plus Jakarta Sans (SIL OFL). Icons: Lucide (ISC). Charts: Chart.js (MIT). 3D viewer: three.js r149 (MIT).</p>
+        <p class="text-xs text-ink-500 mt-4">Fonts: Playfair Display &amp; Plus Jakarta Sans (SIL OFL). Icons: Lucide (ISC). Charts: Chart.js (MIT).</p>
       </div>`, { size: 'md' });
   }
 
-  /* ======================================================== 360° VIEWER
-     Two sources, one control model:
-       1. Real footage: assets/img/spin/index.json lists animals with a frame set
-          extracted from a phone walk-around (tools/make_spin.py). Dragging scrubs
-          through the actual photos of that animal.
-       2. 3D digital twin (fallback): a Three.js model built from the animal's breed
-          profile and verified weight, with estimated measurements overlaid. It is
-          always labelled illustrative; the photo tabs show the actual animal. */
-
-  const SPIN_DIRS = ['Front', 'Front-right', 'Right side', 'Rear-right', 'Rear', 'Rear-left', 'Left side', 'Front-left'];
-  const SPIN_STOPS = [['Front', 0], ['Right', 90], ['Rear', 180], ['Left', 270]];
-  const norm360 = (d) => ((d % 360) + 360) % 360;
-  let threePromise = null;
+  /* ======================================================== 360° VIEW
+     Only filmed animals have one: assets/img/spin/index.json lists them (tools/make_spin.py).
+     The viewer is viewer360.js, fetched the first time someone opens a filmed animal (photo viewer,
+     animal page or kiosk sheet), never with the page. From that moment the footage downloads in
+     the background, and it shows only when they tap 360°. With Data Saver on nothing downloads
+     until that tap. Animals with no footage get no 360° button at all. */
   let spinIndexPromise = null;
+  let spinIndex = {};
+  let viewerPromise = null;
 
   function loadScript(src, timeoutMs) {
     return new Promise((resolve, reject) => {
@@ -5242,1021 +5227,69 @@
     });
   }
 
-  function loadThree() {
-    if (window.THREE) return Promise.resolve(window.THREE);
-    if (!threePromise) {
-      const local = 'vendor/three-0.149.0.min.js';
-      const cdn = 'https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js';
-      const attempt = window.SUPREMA_LOCAL_ASSETS ? loadScript(local, 15000) : loadScript(cdn, 6000).catch(() => loadScript(local, 15000));
-      threePromise = attempt.then(() => {
-        if (!window.THREE) throw new Error('THREE missing after load');
-        return window.THREE;
-      }).catch((e) => { threePromise = null; throw e; });
-    }
-    return threePromise;
-  }
-
+  // The list of filmed animals (a small JSON file). Browsers refuse fetch() on file:// pages.
   function loadSpinIndex() {
-    // Browsers refuse fetch() on file:// pages; there the 3D twin is shown instead of footage.
-    if (location.protocol === 'file:') return Promise.resolve({});
+    if (location.protocol === 'file:') return Promise.resolve(spinIndex);
     if (!spinIndexPromise) {
       spinIndexPromise = fetch('assets/img/spin/index.json', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({}))
-        .then((index) => { spinIndexLoaded = index; return index; });
+        .then((index) => { spinIndex = index && typeof index === 'object' ? index : {}; return spinIndex; });
     }
     return spinIndexPromise;
   }
+  const has360 = (id) => !!spinIndex[id];
+  const saveData = () => !!navigator.connection?.saveData;
 
-  /* ================================================ 360° PICTURES ACROSS THE SITE
-     The header's Photos / 360° switch applies to every animal picture tagged with img(..., spin):
-     showroom and kiosk cards, Share-a-Ram, the split page and the passport. With 360° on, an
-     animal that has been filmed turns slowly in place: its sprite.webp (24 pictures in one small
-     image, written by tools/make_spin.py) is drawn on a canvas over the photo, cross-fading from
-     picture to picture, and only while it is on screen. An animal not filmed yet keeps its photo
-     with a "360° soon" badge. Moving the mouse across a picture turns it; big single pictures
-     (split page, passport) can be dragged round. Reduced motion holds the front view. */
-  let spinIndexLoaded = null;
-  const hasFootage = (id) => !!spinIndexLoaded?.[id]?.sprite;
-  const prefers360 = (id) => state.mediaView === '360' && hasFootage(id);
-  const spinThumbs = new Set();
-  const thumbOf = new WeakMap();
-  const spriteCache = new Map();
-  const SPIN_LAP_MS = 9000;
-
-  function setMediaView(view) {
-    if (view !== 'photo' && view !== '360') return;
-    state.mediaView = view;
-    try { localStorage.setItem('suprema.mediaView', view); } catch (e) { /* storage blocked: keep in memory */ }
-    syncMediaSwitch();
-    upgradeSpinSlots();
-    if (view === '360' && navigator.connection?.saveData) toast('360° pictures are on. They use about 250 KB per animal shown.', 'ok', 'rotate-3d');
-  }
-  function syncMediaSwitch() {
-    $$('[data-media]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.media === state.mediaView)));
-  }
-
-  function loadSprite(url) {
-    if (!spriteCache.has(url)) {
-      spriteCache.set(url, new Promise((resolve, reject) => {
-        const im = new Image();
-        im.decoding = 'async';
-        im.onload = () => (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => resolve(im));
-        im.onerror = () => { spriteCache.delete(url); reject(new Error('sprite failed ' + url)); };
-        im.src = url;
-      }));
+  function load360() {
+    if (window.Suprema360) return Promise.resolve(window.Suprema360);
+    if (!viewerPromise) {
+      viewerPromise = loadScript(`viewer360.js?v=${BUILD}`, 15000)
+        .then(() => { if (!window.Suprema360) throw new Error('viewer360.js did not load'); return window.Suprema360; })
+        .catch((e) => { viewerPromise = null; throw e; });
     }
-    return spriteCache.get(url);
+    return viewerPromise;
   }
 
-  // The tile nearest the frame that shows the animal's face.
-  function frontTile(entry) {
-    const picks = entry.sprite.frames || [];
-    const front = Number(entry.front_frame) || 0;
-    let best = 0;
-    picks.forEach((f, i) => { if (Math.abs(f - front) < Math.abs(picks[best] - front)) best = i; });
-    return best;
+  /* Start downloading an animal's footage in the background (not on Data Saver). Returns a promise
+     that settles when it's all in the browser cache, or null when there's nothing to fetch. */
+  function preload360(id, onProgress) {
+    if (!has360(id) || saveData()) return null;
+    const p = load360().then((V) => V.preload(spinIndex[id], onProgress));
+    p.catch((e) => console.warn('[suprema] 360° background download stopped', e));
+    return p;
   }
 
-  const thumbSeen = 'IntersectionObserver' in window
-    ? new IntersectionObserver((entries) => entries.forEach((e) => { const t = thumbOf.get(e.target); if (t) { t.visible = e.isIntersecting; if (t.visible) kickSpinLoop(); } }), { rootMargin: '120px' })
-    : null;
-  const thumbSize = 'ResizeObserver' in window
-    ? new ResizeObserver((entries) => entries.forEach((e) => { const t = thumbOf.get(e.target); if (t) { t.w = e.contentRect.width; t.h = e.contentRect.height; drawThumb(t); } }))
-    : null;
-
-  /* Every tagged picture whose layer doesn't match the switch gets one: a turning canvas, a
-     "360° soon" badge, or (on Photos) nothing. Runs after any render (see watchSpinSlots). */
-  async function upgradeSpinSlots() {
-    spinThumbs.forEach((t) => { if (!t.canvas.isConnected) detachThumb(t); });
-    const mode = state.mediaView;
-    const els = $$('[data-spin]').filter((el) => el.dataset.spinMode !== mode);
-    if (!els.length) return;
-    const index = mode === '360' ? await loadSpinIndex() : {};
-    els.forEach((el) => {
-      const host = el.parentElement;
-      if (!el.isConnected || !host || el.dataset.spinMode === state.mediaView) return;
-      el.dataset.spinMode = state.mediaView;
-      $$(':scope > .spin-layer', host).forEach((layer) => { const t = thumbOf.get($('canvas', layer)); if (t) detachThumb(t); layer.remove(); });
-      host.classList.remove('has-spin', 'spin-soon-host', 'spin-live-host');
-      if (state.mediaView !== '360') return;
-      const entry = index[el.dataset.spin];
-      const layer = document.createElement('span');
-      layer.className = 'spin-layer';
-      layer.setAttribute('aria-hidden', 'true');
-      host.classList.add('has-spin');
-      if (entry?.sprite) {
-        layer.innerHTML = '<canvas class="spin-thumb"></canvas>';
-        el.after(layer);
-        host.classList.add('spin-live-host');
-        attachThumb(host, layer, entry, el.hasAttribute('data-spin-drag'));
-      } else {
-        layer.innerHTML = '<span class="spin-soon"><i data-lucide="rotate-3d"></i><span>360° soon</span></span>';
-        el.after(layer);
-        host.classList.add('spin-soon-host');
-        icons(layer);
-      }
-    });
-  }
-
-  function attachThumb(host, layer, entry, drag) {
-    const canvas = $('canvas', layer);
-    const sp = entry.sprite;
-    const t = { host, canvas, entry, sp, img: null, pos: frontTile(entry), dir: 1, last: 0, hover: null, holdUntil: 0, visible: !thumbSeen, w: 0, h: 0, off: [] };
-    t.full = (Number(entry.arc) || 360) >= 360;
-    thumbOf.set(canvas, t);
-    spinThumbs.add(t);
-    thumbSeen?.observe(canvas);
-    thumbSize?.observe(canvas);
-    const on = (type, fn, opts) => { host.addEventListener(type, fn, opts); t.off.push(() => host.removeEventListener(type, fn, opts)); };
-    // Laptops: the mouse's place across the picture picks the angle.
-    on('pointermove', (e) => { if (e.pointerType === 'mouse' && !t.drag) { const r = host.getBoundingClientRect(); t.hover = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); kickSpinLoop(); } });
-    on('pointerleave', () => { t.hover = null; t.holdUntil = performance.now() + 600; });
-    if (drag) {
-      host.classList.add('spin-drag');
-      on('pointerdown', (e) => { if (e.button) return; t.drag = { x: e.clientX, y: e.clientY, pos: t.pos, moved: false, id: e.pointerId }; });
-      on('pointermove', (e) => {
-        const d = t.drag;
-        if (!d || e.pointerId !== d.id) return;
-        const dx = e.clientX - d.x;
-        // Only a mostly sideways move turns the animal; an up-down swipe is left to scroll the page.
-        if (!d.moved && (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(e.clientY - d.y) * 1.2)) return;
-        if (!d.moved) { d.moved = true; try { host.setPointerCapture(d.id); } catch (err) { /* released */ } }
-        const width = host.getBoundingClientRect().width || 1;
-        t.pos = d.pos - dx / width * sp.tiles;
-        if (!t.full) t.pos = Math.min(sp.tiles - 1, Math.max(0, t.pos));
-        t.holdUntil = performance.now() + 1500;
-        drawThumb(t);
+  /* Show an animal's 360° view in host. Returns { dispose() } straight away; the viewer appears
+     once viewer360.js is in (the footage may already be downloading). */
+  function mount360(host, id, { focus = false } = {}) {
+    const a = findAnimal(id);
+    const ctl = { disposed: false, inner: null, dispose() { this.disposed = true; this.inner?.dispose(); this.inner = null; } };
+    if (!has360(id)) return ctl;
+    const start = () => {
+      host.innerHTML = '<div class="spin-viewer"><div class="spin-loading"><span class="spin-spinner"></span><span>Loading 360° view…</span></div></div>';
+      load360().then((V) => {
+        if (ctl.disposed) return;
+        ctl.inner = V.mount(host, { id, name: a?.name || id, entry: spinIndex[id], focus });
+      }).catch(() => {
+        if (ctl.disposed) return;
+        host.innerHTML = '<div class="spin-viewer"><div class="spin-loading is-error"><span>The 360° view didn\'t load. Check your connection.</span><button type="button" class="spin-chip" data-spin-retry>Try again</button></div></div>';
+        const retry = $('[data-spin-retry]', host);
+        retry.addEventListener('click', start);
+        if (focus) retry.focus({ preventScroll: true });
       });
-      const end = (e) => { if (t.drag && e.pointerId === t.drag.id) { t.dragged = e.type === 'pointerup' && t.drag.moved; t.drag = null; t.holdUntil = performance.now() + 1500; } };
-      on('pointerup', end); on('pointercancel', end);
-      // A drag ends in a click; it turned the animal, so it must not also open the photo zoom.
-      on('click', (e) => { if (t.dragged) { t.dragged = false; e.stopPropagation(); e.preventDefault(); } }, true);
-    }
-    loadSprite(entry.path + sp.file).then((im) => { t.img = im; drawThumb(t); kickSpinLoop(); })
-      .catch(() => { detachThumb(t); layer.remove(); host.classList.remove('has-spin', 'spin-live-host'); });
-  }
-  function detachThumb(t) {
-    t.off.forEach((fn) => fn());
-    t.off = [];
-    thumbSeen?.unobserve(t.canvas);
-    thumbSize?.unobserve(t.canvas);
-    spinThumbs.delete(t);
+    };
+    start();
+    return ctl;
   }
 
-  function drawThumb(t) {
-    if (!t.img || !t.canvas.isConnected) return;
-    const w = t.w || t.canvas.clientWidth;
-    const h = t.h || t.canvas.clientHeight;
-    if (!w || !h) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const W = Math.round(w * dpr);
-    const H = Math.round(h * dpr);
-    const c = t.canvas;
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const g = c.getContext('2d');
-    const { tiles, cols, tile_w: tw, tile_h: th } = t.sp;
-    const i0 = Math.floor(t.pos);
-    const f = t.pos - i0;
-    const a = ((i0 % tiles) + tiles) % tiles;
-    const b = t.full ? (a + 1) % tiles : Math.min(tiles - 1, a + 1);
-    // Landscape footage fills the picture; a portrait clip in a wide picture is shown whole on the
-    // studio green, so horns and hooves are never cut off.
-    const whole = th > tw && W / H > (tw / th) * 1.15;
-    const s = whole ? Math.min(W / tw, H / th) : Math.max(W / tw, H / th);
-    const dw = tw * s;
-    const dh = th * s;
-    const dx = (W - dw) / 2;
-    const dy = (H - dh) / 2;
-    g.globalAlpha = 1;
-    if (whole) { g.fillStyle = '#0D2B1D'; g.fillRect(0, 0, W, H); }
-    g.drawImage(t.img, (a % cols) * tw, Math.floor(a / cols) * th, tw, th, dx, dy, dw, dh);
-    if (f > 0.02 && b !== a) {
-      g.globalAlpha = f;
-      g.drawImage(t.img, (b % cols) * tw, Math.floor(b / cols) * th, tw, th, dx, dy, dw, dh);
-      g.globalAlpha = 1;
-    }
-  }
-
-  let spinRaf = 0;
-  function kickSpinLoop() { if (!spinRaf && spinThumbs.size) spinRaf = requestAnimationFrame(spinLoop); }
-  function spinLoop(now) {
-    spinRaf = 0;
-    if (document.hidden) return;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const covered = document.body.classList.contains('has-overlay') || document.body.classList.contains('lb-open');
-    let running = false;
-    spinThumbs.forEach((t) => {
-      if (!t.canvas.isConnected) { detachThumb(t); return; }
-      if (!t.visible || !t.img || !(t.w || t.canvas.clientWidth)) return;
-      // Hidden behind the window: no drawing, but keep the loop alive to resume once it closes.
-      if (covered && !t.canvas.closest('#modal, #drawer')) { running = true; t.last = 0; return; }
-      const dt = t.last ? Math.min(100, now - t.last) : 16;
-      t.last = now;
-      const n = t.sp.tiles;
-      const before = t.pos;
-      if (t.hover != null) {
-        // Glide toward the angle under the mouse.
-        const target = t.hover * (t.full ? n : n - 1);
-        let d = target - t.pos;
-        if (t.full) { d = ((d % n) + n + n / 2) % n - n / 2; }
-        t.pos += d * Math.min(1, dt / 90);
-        running = running || Math.abs(d) > 0.01;
-      } else if (!t.drag && !still && now > t.holdUntil) {
-        const step = dt * n / SPIN_LAP_MS;
-        if (t.full) t.pos = (t.pos + step) % n;
-        else {
-          // A partial lap sweeps back and forth instead of jumping.
-          t.pos += step * t.dir;
-          if (t.pos >= n - 1) { t.pos = n - 1; t.dir = -1; }
-          if (t.pos <= 0) { t.pos = 0; t.dir = 1; }
-        }
-        running = true;
-      } else if (now <= t.holdUntil) running = true;
-      if (t.pos !== before) drawThumb(t);
-    });
-    if (running) spinRaf = requestAnimationFrame(spinLoop);
-    else spinThumbs.forEach((t) => { t.last = 0; });
-  }
-  document.addEventListener('visibilitychange', () => { spinThumbs.forEach((t) => { t.last = 0; }); if (!document.hidden) kickSpinLoop(); });
-
-  /* Renders replace markup all over the page; one observer catches new tagged pictures. */
-  function watchSpinSlots() {
-    let queued = false;
-    new MutationObserver((records) => {
-      if (queued || !records.some((r) => [...r.addedNodes].some((n) => n.nodeType === 1 && !n.classList?.contains('spin-layer')))) return;
-      queued = true;
-      requestAnimationFrame(() => { queued = false; upgradeSpinSlots(); });
-    }).observe(document.body, { childList: true, subtree: true });
-    upgradeSpinSlots();
-  }
-
+  // The animal page and kiosk sheet keep one viewer at a time.
   function disposeSpin() {
     if (state.spinViewer) { state.spinViewer.dispose(); state.spinViewer = null; }
-    $$('.is-portrait-spin').forEach((el) => el.classList.remove('is-portrait-spin'));
   }
-
-  /* Frame model for a footage set. keyframes ([[deg, frame], ...], 0 = face, +90 = the animal's
-     right side) correct for a camera that circles unevenly; a clip shorter than a full lap
-     (arc < 360) sweeps back and forth across the angles it covers instead of jumping. */
-  function spinModel(entry) {
-    const n = Math.max(1, Number(entry.frames) || 0);
-    const front = (Number(entry.front_frame) || 0) % n;
-    const dir = Number(entry.direction) === -1 ? -1 : 1;
-    const arc = Math.min(360, Math.max(90, Number(entry.arc) || 360));
-    const partial = arc < 360;
-    let kfs = Array.isArray(entry.keyframes) && entry.keyframes.length >= 2 ? entry.keyframes.map(([d, f]) => [Number(d), Number(f)]) : null;
-    if (partial) {
-      if (!kfs) { const step = arc / Math.max(1, n - 1); kfs = [[dir * (0 - front) * step, 0], [dir * (n - 1 - front) * step, n - 1]]; }
-      kfs.sort((p, q) => p[0] - q[0]);
-    } else {
-      kfs = (kfs || [[0, front]]).map(([d, f]) => [norm360(d), f]).sort((p, q) => p[0] - q[0]);
-      if (kfs[0][0] !== 0) kfs.unshift([0, front]);
-      kfs.push([360, kfs[0][1] + dir * n]);
-    }
-    const lo = kfs[0][0], hi = kfs[kfs.length - 1][0], span = Math.max(1, hi - lo);
-    const signed = (deg) => { const d = norm360(deg); return d > 180 ? d - 360 : d; };
-    return {
-      n, front, partial, lo, hi,
-      // Display angle for a controller angle (triangle wave across a partial arc).
-      angle(az) {
-        if (!partial) return norm360(az);
-        const t = (((az - lo) % (2 * span)) + 2 * span) % (2 * span);
-        return lo + (t > span ? 2 * span - t : t);
-      },
-      // Exact (fractional) frame position for an angle: the viewer blends the two nearest frames.
-      frameFloat(deg) {
-        const d = partial ? Math.min(hi, Math.max(lo, deg)) : norm360(deg);
-        let i = 0;
-        while (i < kfs.length - 2 && d > kfs[i + 1][0]) i += 1;
-        const [d0, f0] = kfs[i], [d1, f1] = kfs[i + 1] || kfs[i];
-        const f = d1 === d0 ? f0 : f0 + (d - d0) / (d1 - d0) * (f1 - f0);
-        return partial ? Math.min(n - 1, Math.max(0, f)) : ((f % n) + n) % n;
-      },
-      frameAt(deg) {
-        const k = Math.round(this.frameFloat(deg));
-        return partial ? k : k % n;
-      },
-      covers: (deg) => !partial || (signed(deg) >= lo - 10 && signed(deg) <= hi + 10),
-      signed,
-    };
-  }
-
-  /* Breed profiles: standard withers height / body length (cm) at a reference weight,
-     scaled to each animal's verified weight by the cube-root rule. */
-  const BREED_TWIN = {
-    'Balami': { h: 80, l: 92, refW: 75, leg: 0.58, palette: 'balami', horn: { turns: 1.15, r: 0.15, thick: 0.05, spread: 0.30, color: '#B59A72' }, ear: { len: 0.15, w: 0.05 } },
-    'Uda': { h: 76, l: 84, refW: 62, leg: 0.58, palette: 'uda', horn: { turns: 1.05, r: 0.14, thick: 0.042, spread: 0.26, color: '#9C8869' }, ear: { len: 0.15, w: 0.048 } },
-    'Yankasa': { h: 67, l: 72, refW: 46, leg: 0.55, palette: 'yankasa', horn: { turns: 0.85, r: 0.12, thick: 0.038, spread: 0.2, color: '#A99377' }, ear: { len: 0.12, w: 0.045 } },
-    'Suprema Exotic Cross': { h: 74, l: 88, refW: 74, leg: 0.5, goat: true, palette: 'exoticGoat', horn: { arc: true, r: 0.24, thick: 0.034, spread: 0.08, color: '#6B5846' }, ear: { len: 0.19, w: 0.06 } },
-    'Savanna Composite': { h: 62, l: 66, refW: 42, leg: 0.55, palette: 'savanna', horn: { turns: 0.75, r: 0.1, thick: 0.032, spread: 0.16, color: '#A38A68' }, ear: { len: 0.11, w: 0.04 } },
-  };
-
-  function spinShell(a, mode, entry = null) {
-    const model = mode === 'footage' && entry ? spinModel(entry) : null;
-    const stops = SPIN_STOPS.filter(([, deg]) => !model || model.covers(deg));
-    return `<div class="spin-viewer" tabindex="0" role="application" aria-roledescription="360 degree viewer" aria-label="360° view of ${esc(a.id)} ${esc(a.name)}. Drag or use the arrow keys to rotate.">
-      <div class="spin-stage"></div>
-      <div class="spin-labels" aria-hidden="true"></div>
-      <div class="spin-top">
-        <span class="spin-badge"><i data-lucide="${mode === 'footage' ? 'video' : 'rotate-3d'}"></i>${mode === 'footage' ? esc(entry?.badge || 'Real 360° walk-around') : '3D digital twin'}</span>
-        <span class="spin-deg"><svg viewBox="0 0 24 24" class="spin-compass" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5"/><path class="spin-needle" d="M12 3 L14.2 12 L12 10.6 L9.8 12 Z" fill="currentColor"/></svg><b>0°</b><small>Front</small></span>
-      </div>
-      <div class="spin-hint"><i data-lucide="move-3d"></i>Drag to spin · scroll or pinch to zoom</div>
-      <p class="spin-note">${mode === 'footage' ? esc(entry?.label || 'Actual footage of this animal, filmed at Suprema.') : 'Studio 3D twin built from this animal&#39;s verified weight &amp; breed · Gold ring = measured turntable · Real 360° walk-around video replaces it once filmed'}</p>
-      <div class="spin-bar">
-        ${stops.map(([label, deg]) => `<button type="button" class="spin-chip" data-spin-goto="${deg}">${label}</button>`).join('')}
-        <span class="flex-1"></span>
-        ${mode === 'twin' ? '<button type="button" class="spin-chip spin-icon" data-spin-measure aria-pressed="true" title="Show measurements" aria-label="Toggle measurements"><i data-lucide="ruler"></i></button>' : ''}
-        <button type="button" class="spin-chip spin-icon" data-spin-auto aria-pressed="true" title="Auto-spin" aria-label="Toggle auto-spin"><i data-lucide="pause"></i></button>
-      </div>
-      <div class="spin-loading"><span class="spin-spinner"></span><span data-spin-progress>${mode === 'footage' ? 'Loading footage…' : 'Building 3D twin…'}</span></div>
-    </div>`;
-  }
-
-  /* Shared drag / inertia / zoom / keyboard model. az is in display degrees (0 = front). */
-  function spinControls(root, initialDeg) {
-    const c = { az: initialDeg, el: 14, zoom: 1, vel: 0, target: null, auto: true, dragging: false, lastInteract: 0, pointers: new Map(), pinch: 0 };
-    const touch = () => { c.lastInteract = performance.now(); root.classList.add('is-touched'); };
-    const onDown = (e) => {
-      if (e.target.closest('.spin-bar')) return;
-      try { root.setPointerCapture?.(e.pointerId); } catch (err) { /* pointer already released: drag still works without capture */ }
-      c.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
-      if (c.pointers.size >= 2) { c.pinching = true; c.vel = 0; c.lastMove = 0; }
-      c.dragging = true; c.target = null; c.vel = 0; touch();
-      root.classList.add('is-dragging');
-    };
-    const onMove = (e) => {
-      const prev = c.pointers.get(e.pointerId);
-      if (!prev) return;
-      const now = performance.now();
-      if (c.pinching || c.pointers.size >= 2) {
-        // Pinch zoom uses the first two contacts; extra contacts (a resting palm) and the
-        // finger left after a pinch never rotate the model.
-        const pts = [...c.pointers.values()].slice(0, 2);
-        c.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now });
-        const [p1, p2] = [...c.pointers.values()].slice(0, 2);
-        if (p1 && p2 && pts.length === 2) {
-          const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
-          const before = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-          if (before > 0 && dist > 0) c.zoom = Math.min(1.45, Math.max(0.6, c.zoom * (before / dist)));
-        }
-        c.vel = 0;
-        touch();
-        return;
-      }
-      const dx = e.clientX - prev.x;
-      const dy = e.clientY - prev.y;
-      const dt = Math.max(8, now - prev.t) / 1000;
-      c.az += dx * 0.45;
-      c.el = Math.min(48, Math.max(2, c.el + dy * 0.18));
-      c.vel = (dx * 0.45) / dt;
-      c.lastMove = now;
-      c.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: now });
-      touch();
-    };
-    const onUp = (e) => {
-      c.pointers.delete(e.pointerId);
-      if (!c.pointers.size) { c.dragging = false; c.pinching = false; root.classList.remove('is-dragging'); }
-      c.vel = c.pinching || performance.now() - (c.lastMove || 0) > 90 ? 0 : Math.max(-720, Math.min(720, c.vel));
-    };
-    const onWheel = (e) => { e.preventDefault(); c.zoom = Math.min(1.45, Math.max(0.6, c.zoom * (1 + e.deltaY * 0.0012))); touch(); };
-    const onKey = (e) => {
-      const step = { ArrowLeft: -15, ArrowRight: 15 }[e.key];
-      if (step !== undefined) { e.preventDefault(); c.target = (c.target ?? c.az) + step; touch(); }
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); c.el = Math.min(48, Math.max(2, c.el + (e.key === 'ArrowUp' ? 6 : -6))); touch(); }
-      if (e.key === 'Home') { e.preventDefault(); c.goto(0); }
-    };
-    root.addEventListener('pointerdown', onDown);
-    root.addEventListener('pointermove', onMove);
-    root.addEventListener('pointerup', onUp);
-    root.addEventListener('pointercancel', onUp);
-    root.addEventListener('wheel', onWheel, { passive: false });
-    root.addEventListener('keydown', onKey);
-    c.goto = (deg) => {
-      const cur = norm360(c.az);
-      let delta = norm360(deg) - cur;
-      if (delta > 180) delta -= 360;
-      if (delta < -180) delta += 360;
-      c.target = c.az + delta; c.vel = 0; touch();
-    };
-    c.step = (dt) => {
-      if (c.dragging) return;
-      if (c.target !== null) {
-        const diff = c.target - c.az;
-        c.az += diff * Math.min(1, dt * 7);
-        if (Math.abs(diff) < 0.2) { c.az = c.target; c.target = null; }
-      } else if (Math.abs(c.vel) > 2) {
-        c.az += c.vel * dt;
-        c.vel *= Math.pow(0.03, dt);
-      } else if (c.auto && performance.now() - c.lastInteract > 3500) {
-        c.az += 22 * dt;
-      }
-    };
-    c.destroy = () => {
-      root.removeEventListener('pointerdown', onDown);
-      root.removeEventListener('pointermove', onMove);
-      root.removeEventListener('pointerup', onUp);
-      root.removeEventListener('pointercancel', onUp);
-      root.removeEventListener('wheel', onWheel);
-      root.removeEventListener('keydown', onKey);
-    };
-    return c;
-  }
-
-  function bindSpinHud(root, ctl, onMeasure, angleOf = () => ctl.az) {
-    const deg = $('.spin-deg b', root);
-    const dir = $('.spin-deg small', root);
-    const needle = $('.spin-needle', root);
-    const chips = $$('[data-spin-goto]', root);
-    const autoBtn = $('[data-spin-auto]', root);
-    root.addEventListener('click', (e) => {
-      const go = e.target.closest('[data-spin-goto]');
-      if (go) { ctl.goto(Number(go.dataset.spinGoto)); return; }
-      if (e.target.closest('[data-spin-auto]')) {
-        ctl.auto = !ctl.auto;
-        autoBtn.setAttribute('aria-pressed', String(ctl.auto));
-        autoBtn.innerHTML = `<i data-lucide="${ctl.auto ? 'pause' : 'play'}"></i>`;
-        icons(autoBtn);
-        if (ctl.auto) ctl.lastInteract = 0;
-        return;
-      }
-      const m = e.target.closest('[data-spin-measure]');
-      if (m && onMeasure) {
-        const on = m.getAttribute('aria-pressed') !== 'true';
-        m.setAttribute('aria-pressed', String(on));
-        onMeasure(on);
-      }
-    });
-    let lastShown = -1;
-    return () => {
-      const d = Math.round(norm360(angleOf())) % 360;
-      if (d === lastShown) return;
-      lastShown = d;
-      deg.textContent = d + '°';
-      dir.textContent = SPIN_DIRS[Math.round(d / 45) % 8];
-      needle.setAttribute('transform', `rotate(${d} 12 12)`);
-      chips.forEach((c) => c.setAttribute('aria-pressed', String(Math.abs(((d - Number(c.dataset.spinGoto) + 540) % 360) - 180) < 8)));
-    };
-  }
-
-  async function mountSpin(host, a) {
+  function mountSpin(host, a) {
     disposeSpin();
-    const viewer = { disposed: false, cleanup: [], dispose() { this.disposed = true; this.cleanup.forEach((fn) => { try { fn(); } catch (e) { /* already torn down */ } }); this.cleanup = []; } };
-    state.spinViewer = viewer;
-    const index = await loadSpinIndex();
-    if (viewer.disposed) return;
-    const footage = index[a.id];
-    host.innerHTML = spinShell(a, footage ? 'footage' : 'twin', footage || null);
-    icons(host);
-    let root = $('.spin-viewer', host);
-    try {
-      let shown = false;
-      if (footage) {
-        try { await buildFootageSpin(root, a, footage, viewer); shown = true; }
-        catch (err) {
-          console.warn('[suprema] footage unavailable, using 3D twin', err);
-          if (viewer.disposed) return;
-          viewer.cleanup.forEach((fn) => { try { fn(); } catch (e) { /* partial footage viewer */ } });
-          viewer.cleanup = [];
-          host.innerHTML = spinShell(a, 'twin');
-          icons(host);
-          root = $('.spin-viewer', host);
-        }
-      }
-      if (!shown) {
-        await loadThree();
-        if (viewer.disposed) return;
-        buildTwin(root, a, viewer);
-      }
-      $('.spin-loading', root)?.remove();
-    } catch (err) {
-      console.warn('[suprema] 360° view unavailable', err);
-      if (viewer.disposed) return;
-      host.innerHTML = `${img(a.images.profile, a.name, a.category === 'Rare Goats' ? 'goat' : 'ram', a.id)}
-        <div class="spin-unavailable"><i data-lucide="rotate-3d"></i><span>The 3D view needs a WebGL-capable browser. Showing the profile photo instead.</span></div>`;
-      icons(host);
-    }
-  }
-
-  /* Footage spin, drawn on a canvas. Every frame is decoded once up front (at the size it is
-     shown), so turning never waits for a JPEG decode; while the animal turns the two nearest
-     frames are cross-faded, so motion is continuous instead of jumping 5° at a time, and when
-     it comes to rest the view settles exactly on the closest real frame. */
-  async function buildFootageSpin(root, a, entry, viewer) {
-    const n = Number(entry.frames) || 0;
-    if (!n) throw new Error('empty frame set');
-    const pad = Number(entry.pad) || 2;
-    const urls = Array.from({ length: n }, (_, i) => `${entry.path}frame_${String(i).padStart(pad, '0')}.jpg`);
-    const progress = $('[data-spin-progress]', root);
-    let loaded = 0;
-    const frames = await Promise.all(urls.map((src) => new Promise((resolve) => {
-      const im = new Image();
-      im.decoding = 'async';
-      im.onload = im.onerror = () => { loaded += 1; if (progress) progress.textContent = `Loading footage ${loaded}/${n}`; resolve(im); };
-      im.src = src;
-    })));
-    if (viewer.disposed) return;
-    const okFrames = frames.filter((im) => im.naturalWidth > 0);
-    if (okFrames.length < Math.min(8, n)) throw new Error('frames failed to load');
-    const model = spinModel(entry);
-    if (entry.fit === 'contain') {
-      root.classList.add('is-contain');
-      if (okFrames[0].naturalHeight > okFrames[0].naturalWidth) root.parentElement?.classList.add('is-portrait-spin');
-    }
-    const canvas = document.createElement('canvas');
-    canvas.className = 'spin-frame spin-canvas';
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', `${a.name}, interactive 360 degree preview`);
-    $('.spin-stage', root).appendChild(canvas);
-    const ctx = canvas.getContext('2d');
-    if (progress) progress.textContent = 'Preparing smooth spin…';
-    // Decode at display size (capped at 1.5x on high-density phones) to keep memory modest.
-    const box = Math.max(canvas.clientWidth, canvas.clientHeight, 320) * Math.min(window.devicePixelRatio || 1, 1.5);
-    const bitmaps = await Promise.all(frames.map(async (im) => {
-      if (!im.naturalWidth) return null;
-      const k = Math.min(1, box / Math.max(im.naturalWidth, im.naturalHeight));
-      try {
-        if (window.createImageBitmap) return await createImageBitmap(im, { resizeWidth: Math.round(im.naturalWidth * k), resizeHeight: Math.round(im.naturalHeight * k), resizeQuality: 'high' });
-      } catch (e) { /* older browser: fall back to the decoded image element */ }
-      try { await im.decode(); } catch (e) { /* already decoded or decode() unsupported */ }
-      return im;
-    }));
-    if (viewer.disposed) { bitmaps.forEach((b) => b?.close?.()); return; }
-    const near = (i) => bitmaps[i] || okFrames[0];
-    const cover = entry.fit !== 'contain';
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const paint = (bm, alpha, w, h, zoom) => {
-      const sc = (cover ? Math.max(w / bm.width, h / bm.height) : Math.min(w / bm.width, h / bm.height)) / zoom;
-      const dw = bm.width * sc, dh = bm.height * sc;
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(bm, (w - dw) / 2, (h - dh) / 2, dw, dh);
-    };
-    let drawnF = -1, drawnZoom = 0;
-    const draw = (f, zoom) => {
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
-      const resized = canvas.width !== w || canvas.height !== h;
-      if (resized) { canvas.width = w; canvas.height = h; ctx.imageSmoothingQuality = 'high'; }
-      if (!resized && Math.abs(f - drawnF) < 0.002 && zoom === drawnZoom) return;
-      drawnF = f; drawnZoom = zoom;
-      const i0 = Math.floor(f) % n, t = f - Math.floor(f);
-      const i1 = model.partial ? Math.min(n - 1, i0 + 1) : (i0 + 1) % n;
-      ctx.clearRect(0, 0, w, h);
-      paint(near(i0), 1, w, h, zoom);
-      if (t > 0.004) paint(near(i1), t, w, h, zoom);
-      ctx.globalAlpha = 1;
-    };
-    const ctl = spinControls(root, 0);
-    ctl.el = 0;
-    if (model.partial) {
-      // Stops move within the filmed arc; the controller angle is folded back into it first.
-      ctl.goto = (deg) => {
-        ctl.az = model.angle(ctl.az);
-        ctl.target = Math.min(model.hi, Math.max(model.lo, model.signed(deg)));
-        ctl.vel = 0; ctl.lastInteract = performance.now(); root.classList.add('is-touched');
-      };
-    }
-    const hud = bindSpinHud(root, ctl, null, () => model.angle(ctl.az));
-    // Shortest signed distance between two frame positions (wraps around on a full lap).
-    const gap = (from, to) => (model.partial ? to - from : ((to - from + n * 1.5) % n) - n / 2);
-    let shownF = model.frameFloat(model.angle(ctl.az));
-    let lastRaw = shownF;
-    let lastMove = performance.now();
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now) => {
-      if (viewer.disposed) return;
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      ctl.step(dt);
-      const raw = model.frameFloat(model.angle(ctl.az));
-      if (Math.abs(gap(lastRaw, raw)) > 1e-4) lastMove = now;
-      lastRaw = raw;
-      // Follow the drag closely while moving; once still for a moment, settle on the nearest frame.
-      const goal = now - lastMove > 140 ? (model.partial ? Math.round(raw) : Math.round(raw) % n) : raw;
-      shownF += gap(shownF, goal) * Math.min(1, dt * (now - lastMove > 140 ? 9 : 22));
-      if (!model.partial) shownF = ((shownF % n) + n) % n;
-      draw(shownF, ctl.zoom);
-      hud();
-    };
-    draw(shownF, ctl.zoom);
-    canvas.dataset.ready = '1';
-    raf = requestAnimationFrame(tick);
-    viewer.cleanup.push(() => cancelAnimationFrame(raf), () => ctl.destroy(), () => bitmaps.forEach((b) => b?.close?.()));
-  }
-
-  function buildTwin(root, a, viewer) {
-    const THREE = window.THREE;
-    if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
-    const prof = BREED_TWIN[a.breed] || (a.category === 'Rare Goats' ? BREED_TWIN['Suprema Exotic Cross'] : BREED_TWIN['Balami']);
-    const sf = Math.cbrt(a.weight_kg / prof.refW);
-    const H = prof.h * sf / 100;
-    const L = prof.l * sf / 100;
-    const goat = !!prof.goat;
-    const legLen = prof.leg * H;
-    const ry = (H - legLen) * 0.56;
-    const rx = L * 0.5 * 0.95;
-    const rz = ry * (goat ? 0.95 : 0.9);
-    const cy = H - ry;
-    const V = (x, y, z) => new THREE.Vector3(x, y, z);
-    const col = (hex) => new THREE.Color(hex);
-    const mixC = (c1, c2, t) => c1.clone().lerp(c2, Math.min(1, Math.max(0, t)));
-    const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-
-    // Key anatomy anchors (model space: +X forward, +Y up, +Z = animal's right side).
-    const neckBase = V(rx * 0.78, cy + ry * 0.35, 0);
-    const neckTop = V(rx + 0.2 * H, H + (goat ? 0.14 : 0.13) * H, 0);
-    const headDir = V(1, goat ? -0.55 : -0.75, 0).normalize();
-    const headC = neckTop.clone().addScaledVector(headDir, 0.07 * H).add(V(0, 0.02 * H, 0));
-    const muzzleC = headC.clone().addScaledVector(headDir, 0.12 * H);
-    const eyeL = headC.clone().addScaledVector(headDir, 0.02 * H).add(V(0, 0.045 * H, -0.07 * H));
-    const eyeR = eyeL.clone().setZ(0.07 * H);
-
-    const P = {
-      balami: (part) => ({ hoof: '#3A332D', muzzle: '#DCC0AE', eye: '#100C0A' })[part] || (part === 'head' ? '#EFE7D9' : '#ECE4D5'),
-      savanna: (part) => ({ hoof: '#3A332D', muzzle: '#B89C78', eye: '#100C0A', head: '#CDB48C' })[part] || '#D7C09C',
-      uda: (part, p) => {
-        if (part === 'hoof') return '#2A2420';
-        if (part === 'eye') return '#0C0A08';
-        const dark = col('#2B211C'), light = col('#F1ECE3');
-        if (['head', 'muzzle', 'ear', 'neck'].includes(part)) return dark;
-        return mixC(light, dark, smooth(-0.04, 0.1, p.x));
-      },
-      yankasa: (part, p) => {
-        if (part === 'hoof') return '#2F2925';
-        if (part === 'eye') return '#0C0A08';
-        if (part === 'ear' || part === 'muzzle') return '#1E1C1A';
-        if (part === 'head') {
-          const d = Math.min(p.distanceTo(eyeL), p.distanceTo(eyeR));
-          return mixC(col('#1E1C1A'), col('#F3F1EC'), smooth(0.03 * H, 0.07 * H, d));
-        }
-        return '#F3F1EC';
-      },
-      exoticGoat: (part, p) => {
-        if (part === 'hoof') return '#2A221D';
-        if (part === 'eye') return '#C08A2E';
-        if (part === 'muzzle' || part === 'beard') return '#24170F';
-        if (part === 'ear') return '#6E3A1E';
-        if (part === 'head') return mixC(col('#3A2418'), col('#6B3A1F'), smooth(headC.y - 0.06 * H, headC.y + 0.08 * H, p.y));
-        if (part === 'neck') return mixC(col('#EEE8DC'), col('#3A2418'), smooth(neckBase.y + 0.02 * H, neckTop.y - 0.04 * H, p.y));
-        return '#EEE8DC';
-      },
-    }[prof.palette];
-
-    const paint = (geo, part) => {
-      const pos = geo.attributes.position;
-      const colors = new Float32Array(pos.count * 3);
-      const p = new THREE.Vector3();
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i);
-        const raw = P(part, p);
-        const c = raw instanceof THREE.Color ? raw : col(raw);
-        const jitter = part === 'eye' ? 1 : 0.95 + Math.random() * 0.08;
-        colors[i * 3] = c.r * jitter; colors[i * 3 + 1] = c.g * jitter; colors[i * 3 + 2] = c.b * jitter;
-      }
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      return geo;
-    };
-
-    // Procedural wool/hair bump texture.
-    const tex = (() => {
-      const cv = document.createElement('canvas');
-      cv.width = cv.height = 256;
-      const g = cv.getContext('2d');
-      g.fillStyle = '#808080';
-      g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < (goat ? 1400 : 7000); i++) {
-        const x = Math.random() * 256, y = Math.random() * 256, r = goat ? 0.5 + Math.random() * 0.9 : 0.6 + Math.random() * 1.3;
-        const v = 110 + Math.random() * 70 | 0;
-        g.fillStyle = `rgb(${v},${v},${v})`;
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      }
-      const t = new THREE.CanvasTexture(cv);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.repeat.set(goat ? 8 : 16, goat ? 5 : 10);
-      return t;
-    })();
-
-    const mats = {
-      coat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, bumpMap: tex, bumpScale: goat ? 0.035 : 0.055 }),
-      skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }),
-      horn: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 }),
-      eye: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1 }),
-    };
-
-    const scene = new THREE.Scene();
-    const model = new THREE.Group();
-    const bodyGroup = new THREE.Group();
-    const headGroup = new THREE.Group();
-    headGroup.position.copy(neckTop);
-    model.add(bodyGroup, headGroup);
-    const geos = [];
-
-    const add = (geo, part, mat, group = bodyGroup) => {
-      paint(geo, part);
-      if (group === headGroup) geo.translate(-neckTop.x, -neckTop.y, -neckTop.z);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      geos.push(geo);
-      return mesh;
-    };
-    const ellipsoid = (c, sx, sy, sz, rotZ = 0, rotX = 0, seg = 40) => {
-      const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
-      g.applyMatrix4(new THREE.Matrix4().compose(c, new THREE.Quaternion().setFromEuler(new THREE.Euler(rotX, 0, rotZ)), V(sx, sy, sz)));
-      return g;
-    };
-    const spindle = (p1, p2, r, extend = 1.2) => {
-      const dir = p2.clone().sub(p1);
-      const len = dir.length();
-      const g = new THREE.SphereGeometry(1, 36, 24);
-      const q = new THREE.Quaternion().setFromUnitVectors(V(1, 0, 0), dir.normalize());
-      g.applyMatrix4(new THREE.Matrix4().compose(p1.clone().add(p2).multiplyScalar(0.5), q, V(len / 2 * extend, r, r * 0.92)));
-      return g;
-    };
-    const limb = (p1, p2, r1, r2, seg = 20) => {
-      const len = p1.distanceTo(p2);
-      const g = new THREE.CylinderGeometry(r2, r1, len, seg, 1);
-      const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), p2.clone().sub(p1).normalize());
-      g.applyMatrix4(new THREE.Matrix4().compose(p1.clone().add(p2).multiplyScalar(0.5), q, V(1, 1, 1)));
-      return g;
-    };
-
-    // Body: torso + chest + rump volumes read as one animal.
-    add(ellipsoid(V(0, cy, 0), rx, ry, rz, 0, 0, 56), 'body', mats.coat);
-    add(ellipsoid(V(rx * 0.55, cy - ry * 0.04, 0), rx * 0.44, ry * 0.94, rz * 0.94), 'body', mats.coat);
-    add(ellipsoid(V(-rx * 0.56, cy + ry * 0.03, 0), rx * 0.46, ry * 0.97, rz * 0.98), 'body', mats.coat);
-    add(spindle(neckBase, neckTop, ry * (goat ? 0.44 : 0.56)), 'neck', goat ? mats.skin : mats.coat);
-    // Brisket and withers fill the junctions so neck, chest and back read as one form.
-    add(ellipsoid(V(rx * 0.72, cy - ry * 0.18, 0), rx * 0.3, ry * 0.62, rz * 0.7), 'body', mats.coat);
-    add(ellipsoid(V(rx * 0.5, cy + ry * 0.62, 0), rx * 0.34, ry * 0.36, rz * 0.62), 'body', mats.coat);
-
-    // Legs: muscled forearm / gaskin tapering through knee and cannon to the hoof.
-    const legSpots = [[rx * 0.55, rz * 0.48, 0.036, 1], [rx * 0.55, -rz * 0.48, 0.036, 1], [-rx * 0.58, rz * 0.5, 0.044, 0], [-rx * 0.58, -rz * 0.5, 0.044, 0]];
-    const kneeY = legLen * 0.5;
-    const ankleY = 0.055 * H;
-    legSpots.forEach(([x, z, r, front]) => {
-      const top = V(x, cy - ry * 0.3, z);
-      const knee = V(x * (front ? 1.01 : 0.97), kneeY, z * 0.98);
-      const ankle = V(x * 1.02, ankleY, z * 0.97);
-      const rTop = r * H * (goat ? 1.25 : 1.15);
-      add(ellipsoid(V(x, cy - ry * 0.62, z * 0.96), rTop * 1.35, ry * 0.42, rTop * 1.2, 0, 0, 28), 'body', mats.coat);
-      add(limb(top, knee, rTop, 0.024 * H, 24), 'leg', mats.skin);
-      add(ellipsoid(knee, 0.026 * H, 0.03 * H, 0.025 * H, 0, 0, 20), 'leg', mats.skin);
-      add(limb(knee, ankle, 0.022 * H, 0.0175 * H, 18), 'leg', mats.skin);
-      add(ellipsoid(ankle, 0.02 * H, 0.018 * H, 0.019 * H, 0, 0, 16), 'leg', mats.skin);
-      add(limb(ankle, V(ankle.x, 0, ankle.z), 0.0185 * H, 0.025 * H, 16), 'hoof', mats.skin);
-    });
-
-    // Tail.
-    if (goat) add(limb(V(-rx * 0.96, cy + ry * 0.55, 0), V(-rx * 1.04, cy + ry * 0.98, 0), 0.022 * H, 0.012 * H), 'body', mats.skin);
-    else add(limb(V(-rx * 0.99, cy + ry * 0.25, 0), V(-rx * 1.06, cy - ry * 0.6, 0), 0.04 * H, 0.022 * H), 'body', mats.coat);
-
-    // Head, muzzle, eyes, ears (a throat/poll volume blends the neck into the skull).
-    const headAngle = Math.atan2(headDir.y, headDir.x);
-    add(ellipsoid(neckTop.clone().lerp(headC, 0.45), 0.085 * H, 0.08 * H, 0.07 * H, headAngle * 0.6), 'head', mats.skin, headGroup);
-    add(ellipsoid(headC, 0.15 * H, 0.088 * H, 0.078 * H, headAngle), 'head', mats.skin, headGroup);
-    add(ellipsoid(muzzleC, 0.085 * H, 0.062 * H, 0.058 * H, headAngle), 'muzzle', mats.skin, headGroup);
-    [eyeL, eyeR].forEach((e) => add(ellipsoid(e, 0.014 * H, 0.014 * H, 0.012 * H, 0, 0, 16), 'eye', mats.eye, headGroup));
-    const earBase = headC.clone().addScaledVector(headDir, -0.05 * H).add(V(0, 0.05 * H, 0));
-    [-1, 1].forEach((side) => {
-      const c = earBase.clone().add(V(-0.025 * H, -prof.ear.len * H * 0.42, side * 0.095 * H));
-      add(ellipsoid(c, prof.ear.w * H, prof.ear.len * H * 0.55, 0.014 * H, 0.35, side * 0.38, 24), 'ear', mats.skin, headGroup);
-    });
-    if (goat) {
-      const chin = muzzleC.clone().add(V(-0.02 * H, -0.05 * H, 0));
-      add(limb(chin, chin.clone().add(V(-0.01 * H, -0.09 * H, 0)), 0.026 * H, 0.004 * H, 12), 'beard', mats.skin, headGroup);
-    }
-
-    // Horns: tapered spiral tubes with growth-ring shading.
-    let hornTip = V(0, 0, 0);
-    let hornHalfSpan = 0;
-    const hornGeo = (side) => {
-      const h = prof.horn;
-      const base = headC.clone().addScaledVector(headDir, -0.04 * H).add(V(0, 0.07 * H, side * 0.045 * H));
-      const pts = [];
-      const N = 48;
-      const R0 = h.r * H;
-      const center = base.clone().add(V(0, -R0, 0));
-      for (let i = 0; i <= N; i++) {
-        const s = i / N;
-        let x, y;
-        if (h.arc) {
-          const th = THREE.MathUtils.degToRad(95 + s * 115);
-          x = base.x + R0 * (Math.cos(th) - Math.cos(THREE.MathUtils.degToRad(95)));
-          y = base.y - R0 * 0.35 + R0 * (Math.sin(th) - Math.sin(THREE.MathUtils.degToRad(95))) * 0.55 + R0 * 0.35;
-        } else {
-          const th = Math.PI / 2 + s * h.turns * Math.PI * 2;
-          const r = R0 * (1 - 0.2 * s);
-          x = center.x + r * Math.cos(th);
-          y = center.y + r * Math.sin(th);
-        }
-        // Tilt the curl plane outward: the part behind and below the horn base flares
-        // away from the skull, so the horns frame the face as on a real ram.
-        const u = x - base.x, v = y - base.y;
-        const flare = h.arc ? 0.15 : 0.62;
-        const z = base.z + side * (h.spread * H * Math.pow(s, 1.15) + Math.max(0, -u) * flare * 0.55 + Math.max(0, -v) * flare);
-        pts.push(V(base.x + u * (h.arc ? 1 : 0.9), base.y + v * (h.arc ? 1 : 0.86), z));
-      }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const tubular = 96, radial = 14;
-      const g = new THREE.TubeGeometry(curve, tubular, 1, radial, false);
-      const pos = g.attributes.position;
-      const colors = new Float32Array(pos.count * 3);
-      const baseCol = col(h.color);
-      const v = new THREE.Vector3();
-      for (let i = 0; i <= tubular; i++) {
-        const s = i / tubular;
-        const center = curve.getPointAt(s);
-        const radius = h.thick * H * (1 - 0.8 * s);
-        const ring = 0.84 + 0.16 * (0.5 + 0.5 * Math.sin(i * 1.7));
-        const shade = ring * (1 - 0.25 * s);
-        for (let j = 0; j <= radial; j++) {
-          const k = i * (radial + 1) + j;
-          v.fromBufferAttribute(pos, k).sub(center).multiplyScalar(radius).add(center);
-          pos.setXYZ(k, v.x, v.y, v.z);
-          colors[k * 3] = baseCol.r * shade; colors[k * 3 + 1] = baseCol.g * shade; colors[k * 3 + 2] = baseCol.b * shade;
-        }
-      }
-      pos.needsUpdate = true;
-      g.computeVertexNormals();
-      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      if (side === 1) {
-        hornTip = pts[pts.length - 1].clone();
-        hornHalfSpan = Math.max(...pts.map((q) => Math.abs(q.z))) + h.thick * H * 0.5;
-      }
-      return g;
-    };
-    [-1, 1].forEach((side) => {
-      const g = hornGeo(side);
-      g.translate(-neckTop.x, -neckTop.y, -neckTop.z);
-      const mesh = new THREE.Mesh(g, mats.horn);
-      mesh.castShadow = true;
-      headGroup.add(mesh);
-      geos.push(g);
-    });
-
-    // Centre the animal on the turntable.
-    model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model);
-    const cx = (box.min.x + box.max.x) / 2;
-    const hornSpanCm = Math.round(hornHalfSpan * 2 * 100);
-    model.position.x = -cx;
-
-    // Measurement overlay (dashed gold lines + projected labels).
-    const measure = new THREE.Group();
-    const dashed = new THREE.LineDashedMaterial({ color: 0xC89B3C, dashSize: 0.03, gapSize: 0.02, transparent: true, opacity: 0.95 });
-    const line = (pts) => { const g = new THREE.BufferGeometry().setFromPoints(pts); const l = new THREE.Line(g, dashed); l.computeLineDistances(); measure.add(l); geos.push(g); return l; };
-    const zSide = box.max.z + 0.12;
-    const xW = rx * 0.5;
-    line([V(xW, 0.005, zSide), V(xW, H, zSide)]);
-    line([V(xW - 0.05, H, zSide), V(xW + 0.05, H, zSide)]);
-    line([V(-L / 2, 0.005, zSide + 0.1), V(L / 2, 0.005, zSide + 0.1)]);
-    line([V(-L / 2, 0.005, zSide + 0.05), V(-L / 2, 0.005, zSide + 0.15)]);
-    line([V(L / 2, 0.005, zSide + 0.05), V(L / 2, 0.005, zSide + 0.15)]);
-    model.add(measure);
-    const anchor = (p) => { const o = new THREE.Object3D(); o.position.copy(p); model.add(o); return o; };
-    const tipWorld = hornTip.clone();
-    const labels = [
-      { o: anchor(V(0, H + 0.2 * H, 0)), text: `${Number(a.scale.reading_kg).toFixed(1)} kg · verified`, cls: 'is-gold' },
-      { o: anchor(V(xW, H * 0.5, zSide)), text: `Height ≈ ${Math.round(H * 100)} cm` },
-      { o: anchor(V(0, 0.005, zSide + 0.1)), text: `Length ≈ ${Math.round(L * 100)} cm` },
-      { o: anchor(tipWorld), text: `${goat ? 'Horns' : 'Horn span'} ≈ ${hornSpanCm} cm` },
-    ];
-    const labelLayer = $('.spin-labels', root);
-    labelLayer.innerHTML = labels.map((l) => `<span class="spin-label ${l.cls || ''}">${esc(l.text)}</span>`).join('');
-    const labelEls = $$('.spin-label', labelLayer);
-
-    // Turntable with a 36-step degree dial.
-    const pivot = new THREE.Group();
-    pivot.add(model);
-    scene.add(pivot);
-    const RT = Math.max(L, H) * 0.75 + 0.12;
-    const table = new THREE.Mesh(new THREE.CylinderGeometry(RT, RT * 1.015, 0.035, 96), new THREE.MeshStandardMaterial({ color: 0x071A11, roughness: 0.38, metalness: 0.2 }));
-    table.position.y = -0.0175;
-    table.receiveShadow = true;
-    pivot.add(table);
-    const gold = new THREE.MeshStandardMaterial({ color: 0xD6B265, roughness: 0.3, metalness: 0.8, emissive: 0x4a3410, emissiveIntensity: 0.9 });
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(RT * 0.97, 0.0075, 10, 220), gold);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.001;
-    pivot.add(ring);
-    // Concentric measurement rings: fine gold hairlines, like a biometric scan bed.
-    const hair = new THREE.MeshBasicMaterial({ color: 0xC89B3C, transparent: true, opacity: 0.45 });
-    [0.78, 0.58, 0.38].forEach((k) => {
-      const r = new THREE.Mesh(new THREE.TorusGeometry(RT * k, 0.0022, 6, 160), hair);
-      r.rotation.x = Math.PI / 2;
-      r.position.y = 0.0015;
-      pivot.add(r);
-      geos.push(r.geometry);
-    });
-    for (let i = 0; i < 36; i++) {
-      const tick = new THREE.Mesh(new THREE.BoxGeometry(i % 9 === 0 ? 0.07 : 0.035, 0.004, 0.008), gold);
-      const ang = (i / 36) * Math.PI * 2;
-      tick.position.set(Math.cos(ang) * RT * 0.92, 0.002, Math.sin(ang) * RT * 0.92);
-      tick.rotation.y = -ang;
-      pivot.add(tick);
-      geos.push(tick.geometry);
-    }
-    geos.push(table.geometry, ring.geometry);
-
-    // Studio lighting: warm key with soft shadows, gold rim, cool fill.
-    scene.add(new THREE.HemisphereLight(0xfff8ec, 0x071a11, 0.55));
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.2);
-    key.position.set(2.2, 3.4, 2.6);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    const sc = key.shadow.camera;
-    sc.left = sc.bottom = -1.4; sc.right = sc.top = 1.4; sc.near = 0.5; sc.far = 9;
-    key.shadow.bias = -0.0008;
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0xe0b35a, 0.7);
-    rim.position.set(-2.4, 1.8, -2.4);
-    scene.add(rim);
-    const fill = new THREE.DirectionalLight(0xcfe2ff, 0.3);
-    fill.position.set(-1.8, 1.2, 2.6);
-    scene.add(fill);
-
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    } catch (e) {
-      throw new Error('WebGL unavailable');
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    $('.spin-stage', root).appendChild(renderer.domElement);
-
-    const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 30);
-    const target = V(0, H * 0.6, 0);
-    const halfFov = Math.tan(THREE.MathUtils.degToRad(15));
-    const resize = () => {
-      const w = root.clientWidth || 1, hgt = root.clientHeight || 1;
-      renderer.setSize(w, hgt, false);
-      camera.aspect = w / hgt;
-      camera.updateProjectionMatrix();
-    };
-    resize();
-    const ro = window.ResizeObserver ? new ResizeObserver(resize) : null;
-    if (ro) ro.observe(root);
-
-    const ctl = spinControls(root, 45);
-    const hud = bindSpinHud(root, ctl, (on) => { measure.visible = on; labelLayer.hidden = !on; });
-    const tmp = new THREE.Vector3();
-    let raf = 0;
-    let last = performance.now();
-    const t0 = last;
-    const tick = (now) => {
-      if (viewer.disposed) return;
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const t = (now - t0) / 1000;
-      ctl.step(dt);
-      pivot.rotation.y = THREE.MathUtils.degToRad(ctl.az - 90);
-      bodyGroup.scale.y = 1 + Math.sin(t * 1.7) * 0.006;
-      headGroup.rotation.z = Math.sin(t * 0.6) * 0.035;
-      const dist = Math.max((RT * 1.2) / (halfFov * camera.aspect), (H * 2.05) / (2 * halfFov)) * ctl.zoom;
-      const el = THREE.MathUtils.degToRad(ctl.el);
-      camera.position.set(0, target.y + Math.sin(el) * dist, Math.cos(el) * dist);
-      camera.lookAt(target);
-      renderer.render(scene, camera);
-      if (!labelLayer.hidden) {
-        const w = root.clientWidth, hgt = root.clientHeight;
-        labels.forEach((l, i) => {
-          l.o.getWorldPosition(tmp).project(camera);
-          const el2 = labelEls[i];
-          const visible = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05;
-          el2.style.opacity = visible ? '1' : '0';
-          el2.style.transform = `translate(${((tmp.x + 1) / 2 * w).toFixed(1)}px, ${((1 - tmp.y) / 2 * hgt).toFixed(1)}px) translate(-50%, -130%)`;
-        });
-      }
-      hud();
-    };
-    raf = requestAnimationFrame(tick);
-
-    viewer.cleanup.push(() => {
-      cancelAnimationFrame(raf);
-      ctl.destroy();
-      if (ro) ro.disconnect();
-      geos.forEach((g) => g.dispose());
-      Object.values(mats).forEach((m) => m.dispose());
-      tex.dispose();
-      dashed.dispose();
-      gold.dispose();
-      hair.dispose();
-      table.material.dispose();
-      key.shadow.map?.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss?.();
-      renderer.domElement.remove();
-    });
+    state.spinViewer = mount360(host, a.id);
   }
 
   /* ======================================================= STATUS & SYNC */
@@ -6367,9 +5400,6 @@
       if (tabBtn) { navigate('storefront', tabBtn.dataset.tabBtn); return; }
       const cur = t.closest('[data-currency]');
       if (cur) { setCurrency(cur.dataset.currency); return; }
-      const mediaBtn = t.closest('[data-media]');
-      // On phones only the 360° button shows, and it toggles.
-      if (mediaBtn) { const alone = !$('[data-media="photo"]').offsetParent; setMediaView(alone && mediaBtn.dataset.media === state.mediaView ? 'photo' : mediaBtn.dataset.media); return; }
       const filter = t.closest('[data-filter]');
       if (filter) { state.filters[filter.closest('[data-filter-group]').dataset.filterGroup] = filter.dataset.filter; renderShowroom(); return; }
       const kf = t.closest('[data-kiosk-filter]');
@@ -6450,7 +5480,7 @@
       if (!act) return;
       const id = act.dataset.id;
       switch (act.dataset.action) {
-        case 'open-animal': openAnimal(id, prefers360(id) ? 'spin' : undefined); break;
+        case 'open-animal': openAnimal(id); break;
         case 'split-open': openSplitPage(act.dataset.code); break;
         case 'split-back': if (!openSplitPage(state.splitView?.code, state.splitView?.payload)) closeModal(); break;
         case 'split-pay': openSharePayment(Number(act.dataset.share)); break;
@@ -6459,7 +5489,6 @@
         case 'split-join': openJoinSplit(); break;
         case 'split-share-photo': shareSplitWithPhoto(act.dataset.code); break;
         case 'open-passport': e.stopPropagation(); openPassport(id); break;
-        case 'open-animal-360': e.stopPropagation(); openAnimal(id, 'spin'); break;
         case 'scroll-showroom': scrollToEl($('#showroom')); break;
         case 'scroll-about': scrollToEl($('#about')); break;
         case 'goto-tab': navigate('storefront', act.dataset.tab); break;
@@ -6675,15 +5704,15 @@
   async function boot() {
     try {
       chartDefaults();
+      const filmed = loadSpinIndex();
       await Data.init();
+      await Promise.race([filmed, new Promise((r) => setTimeout(r, 1500))]);
       if (!roleById(state.role)) state.role = 'owner';
       state.signature = signature();
       $('#year').textContent = new Date().getFullYear();
       $('#hero-herd').textContent = meta().herd.total;
       $$('[data-currency]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.currency === state.currency)));
       bindEvents();
-      syncMediaSwitch();
-      watchSpinSlots();
       renderCamStatic();
       renderRaisePage();
       renderAbout();
@@ -6713,7 +5742,7 @@
   }
 
   /* Read-only handle for automated checks (parity tests drive the same Data facade the UI uses). */
-  window.SupremaApp = { Data, Rules, state, LocalStore, BUILD, checkForUpdate };
+  window.SupremaApp = { Data, Rules, state, LocalStore, BUILD, checkForUpdate, has360, preload360, mount360, saveData, findAnimal: (id) => findAnimal(id) };
 
   if (!SEED) {
     document.body.classList.remove('is-loading');

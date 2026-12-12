@@ -145,27 +145,28 @@ backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -v   # AP
 
 ---
 
-## 360° view: 3D digital twin or real footage
+## Photos and the 360° view
 
-Every showroom animal has a **360° View** tab (and a Photo / 360° toggle in the kiosk). With no footage it shows an illustrative 3D digital twin, built from the animal's breed and verified weight and clearly labelled as such. When Suprema films an animal (one slow 20-second lap at shoulder height, starting and ending at the face), turn it into a real drag-to-spin view:
+Every animal picture is a plain, light photo; nothing 360° loads with the page or inside cards. Tapping a picture's expand icon (or a small picture, such as a Share-a-Ram thumbnail) opens the photo viewer:
+- it always opens on a photo;
+- it shows the animal's photos with arrows, swipe and the keyboard.
+
+**For a filmed animal:**
+- **Two ways in.** The viewer also has a **360° View** button at the top and a last 360° slide. The animal's page has a 360° View tab, and the reception kiosk has a Photo / 360° switch.
+- **When the footage loads.** It starts downloading in the background the moment the viewer, page or kiosk sheet opens, and shows only when someone taps 360° or reaches that slide. With Data Saver on, nothing downloads until they tap.
+- **Freeing memory.** Leaving the 360° view, or closing the viewer, stops it and frees its memory.
+
+**For everything else:**
+- **Not filmed yet.** These animals show no 360° button, tab or slide.
+- **Where the code lives.** The 360° viewer is in `public/viewer360.js`, loaded only the first time it's needed.
+
+When Suprema films an animal (one slow 20-second lap at shoulder height, starting and ending at the face), turn it into a drag-to-spin view:
 
 ```powershell
 backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 walkaround.mp4
 ```
 
-That animal's tab then shows "Real 360° walk-around" (`public/assets/img/spin/index.json` lists animals with footage).
-
-The same run writes `sprite.webp` (24 evenly spaced frames in one image of about 250 KB). With the header's **Photos / 360°** switch on 360° (the default, except for Data Saver or reduced-motion users), that animal then turns slowly in every picture of it:
-- showroom and kiosk cards;
-- the Share-a-Ram list and summary;
-- the shared split page;
-- the passport, where you can also drag it round.
-
-Tapping a filmed animal opens straight on its 360° tab. Animals not filmed yet keep their photo, with a "360° soon" badge. On phones the switch is a single 360° button that toggles. To rebuild only the sprite from existing frames:
-
-```powershell
-backend\.venv\Scripts\python.exe tools\make_spin.py SUP-014 --sprite-only
-```
+That animal then gets its 360° button, slide and tab, labelled "Real 360° walk-around" (`public/assets/img/spin/index.json` lists animals with footage).
 
 Options for imperfect clips:
 
@@ -219,4 +220,4 @@ python tools\make_brand_assets.py raw_brand\suprema-logo-3d.png   # needs Pillow
 
 ## Image credits
 
-Demo photography shows the matching breeds and comes from Wikimedia Commons (CC BY-SA 4.0 / CC BY 2.0). Replace it with Suprema's own herd photography before launch. Full attributions are in the app footer (**Photo credits & licences**) and in `public/seed_data.js → meta.image_credits`. If an image ever fails to load, the app substitutes a branded SVG illustration, so there are never broken-image icons. Fonts: Playfair Display & Plus Jakarta Sans (SIL OFL). Icons: Lucide (ISC). Charts: Chart.js (MIT). QR: qrcode-generator (MIT). 3D viewer: three.js r149 (MIT).
+Demo photography shows the matching breeds and comes from Wikimedia Commons (CC BY-SA 4.0 / CC BY 2.0). Replace it with Suprema's own herd photography before launch. Full attributions are in the app footer (**Photo credits & licences**) and in `public/seed_data.js → meta.image_credits`. If an image ever fails to load, the app substitutes a branded SVG illustration, so there are never broken-image icons. Fonts: Playfair Display & Plus Jakarta Sans (SIL OFL). Icons: Lucide (ISC). Charts: Chart.js (MIT). QR: qrcode-generator (MIT).

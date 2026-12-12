@@ -9,6 +9,11 @@
      gets an expand button, so the card keeps working. The small Share-a-Ram picker
      thumbnails expand on tap; the rest of the tile still selects the animal.
    - Animal photos open as a set (full profile + face & horns) with prev/next and swipe.
+   - A filmed animal's set also has a 360° view: a "360° View" button at the top and a last
+     slide. The viewer always opens on a photo. Its footage starts downloading in the background
+     the moment it opens (not with Data Saver on: then the 360° slide asks for a tap first), and
+     shows only when someone taps 360° or reaches that slide. Leaving the slide or closing the
+     viewer stops the 360° view and frees its memory. Animals with no footage get neither.
    - Tap or double-click the big photo to zoom 2x at that point; Esc, the ✕ or a tap on
      the dark backdrop closes it. Decorative backdrops and the live cam are excluded.
    ========================================================================== */
@@ -68,6 +73,22 @@
   .lb-count { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 2; color: rgba(249,248,244,.75); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
   @media (max-width: 640px) { .lb { padding: 56px 6px 16px; } .lb-prev, .lb-next { top: auto; bottom: 14px; transform: none; } .lb-prev { left: 14px; } .lb-next { right: 14px; }
     .lb-figure { padding-bottom: 54px; } .lb-img { max-height: calc(100dvh - 200px); } }
+  .lb-360 { position: absolute; top: 10px; left: 10px; z-index: 3; height: 44px; padding: 0 16px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px;
+    color: #F9F8F4; background: rgba(249,248,244,.1); border: 1px solid rgba(249,248,244,.25); font: 700 13px/1 "Plus Jakarta Sans", system-ui, sans-serif; cursor: pointer; transition: background .2s, color .2s; }
+  .lb-360 svg { width: 18px; height: 18px; flex: none; }
+  .lb-360 small { font-weight: 600; font-size: 11px; opacity: .8; }
+  .lb-360:hover, .lb-360:focus-visible, .lb-360[aria-pressed="true"] { background: #C89B3C; color: #0D2B1D; border-color: #C89B3C; outline: none; }
+  .lb-spin { position: relative; width: min(1000px, calc(100vw - 24px), calc((100dvh - 170px) * 1.6)); aspect-ratio: 16 / 10; }
+  .lb-spin.is-portrait-spin { width: min(calc(100vw - 24px), calc((100dvh - 170px) * .8)); aspect-ratio: 4 / 5; }
+  .lb-gate { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; color: #F9F8F4;
+    background-size: cover; background-position: center; }
+  .lb-gate::before { content: ""; position: absolute; inset: 0; background: rgba(4,14,9,.62); }
+  .lb-gate > * { position: relative; }
+  .lb-gate button { height: 48px; padding: 0 20px; border-radius: 999px; background: #C89B3C; color: #0D2B1D; font-weight: 800; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  .lb-gate button svg { width: 18px; height: 18px; }
+  .lb-gate p { font-size: 12.5px; color: rgba(249,248,244,.8); max-width: 280px; }
+  @media (max-width: 640px) { .lb-360 { top: 8px; left: 8px; height: 40px; }
+    .lb-spin, .lb-spin.is-portrait-spin { width: min(calc(100vw - 12px), calc((100dvh - 230px) * .8)); aspect-ratio: 4 / 5; } }
   @keyframes lbFade { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .lb, .lb-img { animation: none !important; transition: none !important; } }`;
 
@@ -86,6 +107,7 @@
   box.innerHTML = `<div class="lb-backdrop" data-lb-close></div>
     <span class="lb-count" aria-live="polite"></span>
     <button type="button" class="lb-btn lb-close" data-lb-close aria-label="Close photo">${X}</button>
+    <button type="button" class="lb-360" aria-pressed="false" hidden></button>
     <button type="button" class="lb-btn lb-prev" aria-label="Previous photo">${ARROW('M15 5l-7 7 7 7')}</button>
     <button type="button" class="lb-btn lb-next" aria-label="Next photo">${ARROW('M9 5l7 7-7 7')}</button>
     <figure class="lb-figure"><div class="lb-stage"><img class="lb-img" alt=""></div><figcaption class="lb-cap"></figcaption></figure>`;
@@ -95,11 +117,18 @@
   const count = box.querySelector('.lb-count');
   const prevBtn = box.querySelector('.lb-prev');
   const nextBtn = box.querySelector('.lb-next');
-  const st = { items: [], index: 0, lastFocus: null };
+  const stage = box.querySelector('.lb-stage');
+  const spinBtn = box.querySelector('.lb-360');
+  // spin: the live 360° viewer; spinId: the animal whose footage is downloading; pre: its download.
+  const st = { items: [], index: 0, lastFocus: null, spin: null, spinHost: null, spinId: '', lastPhoto: 0, pre: null };
+  const SPIN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 3.5 0 0 0 15.5 2.4M21 12a9 3.5 0 0 0-15.5-2.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M16 12.6l2.6 1.9-1.1 3M8 11.4L5.4 9.5l1.1-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const PHOTO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+  const app = () => window.SupremaApp || {};
 
   /* -------------------------------------------------------------- helpers */
   const isPhoto = (img) => img && img.tagName === 'IMG' && !img.matches(EXCLUDE) && (img.hasAttribute('data-fallback') || img.hasAttribute('data-lb') || img.closest('[data-lb]'));
-  const srcOf = (img) => img.getAttribute('src') || img.currentSrc || img.src;
+  // A photo that recovered after a failed download carries ?retry=N; the set is found by its plain URL.
+  const srcOf = (img) => (img.getAttribute('src') || img.currentSrc || img.src || '').replace(/[?&]retry=\d+$/, '');
   const labelOf = (img) => img.getAttribute('alt') || img.dataset.label || 'Suprema photo';
 
   function animals() {
@@ -116,6 +145,7 @@
     const items = [];
     if (a.images.profile) items.push({ src: a.images.profile, caption: `${a.name} · full profile`, sub: `${a.id} · ${a.breed} · ${a.weight_kg}kg` });
     if (a.images.face) items.push({ src: a.images.face, caption: `${a.name} · face & horns`, sub: `${a.id} · ${a.breed} · ${a.weight_kg}kg` });
+    if (app().has360?.(a.id)) items.push({ kind: '360', id: a.id, poster: a.images.profile, caption: `${a.name} · 360° view`, sub: `${a.id} · drag to turn` });
     return { items, index: Math.max(0, items.findIndex((i) => i.src === src)) };
   }
 
@@ -152,11 +182,80 @@
   }
 
   /* --------------------------------------------------------------- viewer */
+  /* ----------------------------------------------------------- 360° slide */
+  const spinIndex = () => st.items.findIndex((i) => i.kind === '360');
+
+  function leaveSpin() {
+    if (st.spin) { st.spin.dispose(); st.spin = null; }
+    if (st.spinHost) { st.spinHost.remove(); st.spinHost = null; }
+    bigImg.hidden = false;
+  }
+
+  function startSpin(item) {
+    st.spinHost.innerHTML = '';
+    // Focus moves into the 360° view, so the arrow keys turn the animal there.
+    st.spin = app().mount360(st.spinHost, item.id, { focus: true });
+  }
+
+  function showSpin(item) {
+    bigImg.hidden = true;
+    bigImg.removeAttribute('src');
+    const host = document.createElement('div');
+    host.className = 'lb-spin';
+    stage.appendChild(host);
+    st.spinHost = host;
+    // Data Saver: nothing has downloaded yet, so the slide asks before fetching the footage.
+    if (!st.pre) {
+      const gate = document.createElement('div');
+      gate.className = 'lb-gate';
+      if (item.poster) gate.style.backgroundImage = `url("${item.poster.replace(/"/g, '%22')}")`;
+      gate.innerHTML = `<button type="button" data-lb-load360>${SPIN_SVG}Tap to load the 360° view</button><p>Data Saver is on, so the footage (a few MB) loads only when you ask.</p>`;
+      host.appendChild(gate);
+      gate.querySelector('button').focus({ preventScroll: true });
+      return;
+    }
+    startSpin(item);
+  }
+
+  /* The top button: "360° View" (with the download's progress) on a photo, "Photos" on the 360° slide. */
+  function syncSpinBtn() {
+    const at = spinIndex();
+    spinBtn.hidden = at < 0;
+    if (at < 0) return;
+    const on360 = st.index === at;
+    spinBtn.setAttribute('aria-pressed', String(on360));
+    let note = '';
+    if (!on360 && st.pre && !st.pre.ready && !st.pre.failed && st.pre.total) note = ` <small>${Math.floor(st.pre.done / st.pre.total * 100)}%</small>`;
+    spinBtn.innerHTML = on360 ? `${PHOTO_SVG}<span>Photos</span>` : `${SPIN_SVG}<span>360° View</span>${note}`;
+    spinBtn.setAttribute('aria-label', on360 ? 'Back to the photos' : '360° view');
+  }
+
+  // From the moment the viewer opens, the footage downloads in the background (not on Data Saver).
+  function preloadSpin() {
+    const at = spinIndex();
+    st.pre = null;
+    st.spinId = at < 0 ? '' : st.items[at].id;
+    if (at < 0) return;
+    // Each opening gets its own record, so a download still running from an earlier opening
+    // updates nothing once the viewer has closed or moved on.
+    const pre = { done: 0, total: 0, ready: false, failed: false };
+    const job = app().preload360?.(st.spinId, (done, total) => {
+      if (st.pre !== pre) return;
+      pre.done = done; pre.total = total;
+      syncSpinBtn();
+    });
+    if (!job) return;
+    st.pre = pre;
+    job.then(() => { pre.ready = true; }, () => { pre.failed = true; }).finally(() => { if (st.pre === pre) syncSpinBtn(); });
+  }
+
   function show(i) {
     st.index = (i + st.items.length) % st.items.length;
     const item = st.items[st.index];
     bigImg.classList.remove('is-zoomed');
-    bigImg.src = item.src;
+    leaveSpin();
+    if (item.kind === '360') showSpin(item);
+    else { bigImg.src = item.src; st.lastPhoto = st.index; }
     bigImg.alt = item.caption;
     cap.innerHTML = '';
     cap.append(document.createTextNode(item.caption));
@@ -164,6 +263,7 @@
     const many = st.items.length > 1;
     prevBtn.hidden = nextBtn.hidden = !many;
     count.textContent = many ? `${st.index + 1} / ${st.items.length}` : '';
+    syncSpinBtn();
   }
 
   function open(img) {
@@ -172,6 +272,7 @@
     st.lastFocus = document.activeElement;
     box.hidden = false;
     document.body.classList.add('lb-open');
+    preloadSpin();
     show(g.index);
     box.querySelector('.lb-close').focus({ preventScroll: true });
   }
@@ -179,6 +280,9 @@
   function close() {
     if (box.hidden) return;
     box.hidden = true;
+    leaveSpin();
+    st.spinId = '';
+    st.pre = null;
     bigImg.classList.remove('is-zoomed');
     bigImg.removeAttribute('src');
     document.body.classList.remove('lb-open');
@@ -201,6 +305,19 @@
       if (t.closest('[data-lb-close]')) { e.stopPropagation(); close(); return; }
       if (t.closest('.lb-prev')) { e.stopPropagation(); show(st.index - 1); return; }
       if (t.closest('.lb-next')) { e.stopPropagation(); show(st.index + 1); return; }
+      if (t.closest('.lb-360')) {
+        e.stopPropagation();
+        const at = spinIndex();
+        if (at >= 0) show(st.index === at ? st.lastPhoto : at);
+        return;
+      }
+      if (t.closest('[data-lb-load360]')) {
+        e.stopPropagation();
+        const item = st.items[st.index];
+        st.pre = { done: 0, total: 0, ready: false, failed: false };
+        if (item && item.kind === '360') startSpin(item);
+        return;
+      }
       if (t === bigImg) {
         e.stopPropagation();
         const r = bigImg.getBoundingClientRect();
@@ -225,10 +342,12 @@
   window.addEventListener('keydown', (e) => {
     if (!box.hidden) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      const inSpin = e.target instanceof Element && e.target.closest('.spin-viewer');
+      if (inSpin && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
       if (e.key === 'ArrowLeft' && st.items.length > 1) { e.preventDefault(); e.stopPropagation(); show(st.index - 1); return; }
       if (e.key === 'ArrowRight' && st.items.length > 1) { e.preventDefault(); e.stopPropagation(); show(st.index + 1); return; }
       if (e.key === 'Tab') {
-        const f = Array.from(box.querySelectorAll('button')).filter((b) => !b.hidden);
+        const f = Array.from(box.querySelectorAll('button, [tabindex="0"]')).filter((b) => !b.hidden && b.offsetParent !== null);
         const i = f.indexOf(document.activeElement);
         e.preventDefault();
         f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
@@ -247,6 +366,7 @@
   // not a pinch, not a mostly-vertical drag, and not a drag around a photo the browser is zoomed into.
   let touchX = null, touchY = 0, multiTouch = false;
   box.addEventListener('touchstart', (e) => {
+    if (e.target instanceof Element && e.target.closest('.lb-spin')) { touchX = null; return; }
     if (e.touches.length > 1) multiTouch = true;
     touchX = e.touches.length === 1 && !multiTouch ? e.touches[0].clientX : null;
     touchY = e.touches.length === 1 ? e.touches[0].clientY : 0;
